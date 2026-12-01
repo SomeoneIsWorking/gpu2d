@@ -1,5 +1,7 @@
 #include "gpu2d/ui/cell_grid.hpp"
 
+#include <cmath>
+
 namespace gpu2d::ui {
 namespace {
 
@@ -68,7 +70,11 @@ bool CellGrid::wheel(float notches, ActContext &context) {
   if (notches == 0.0f) {
     return false;
   }
-  if (cells_.step(notches < 0.0f ? 1 : -1)) {
+  bool moved = false;
+  for (float left = std::abs(notches); left >= 1.0f; left -= 1.0f) {
+    moved = cells_.step(notches < 0.0f ? 1 : -1) || moved;
+  }
+  if (moved) {
     context.sound(Sound::Move);
   }
   return true;
