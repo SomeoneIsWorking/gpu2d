@@ -133,8 +133,15 @@ void thePointerFocusesPressesAndTurns() {
          "a secondary press on a cell focuses it and asks for its menu");
   rig.navigator.pointer(ui::PointerEvent{ui::PointerKind::Wheel, Point{900.0f, 700.0f}, -1.0f});
   rig.navigator.pointer(ui::PointerEvent{ui::PointerKind::Wheel, Point{900.0f, 700.0f}, 2.0f});
-  expect(cells.steps_ == std::vector<int>{1, -1},
-         "the wheel steps the grid anywhere: towards the player is on, away is back");
+  expect(
+      cells.steps_ == std::vector<int>{1, -1, -1},
+      "the wheel steps the grid anywhere once per notch: towards the player is on, away is back");
+  for (int event = 0; event < 10; ++event) {
+    rig.navigator.pointer(ui::PointerEvent{ui::PointerKind::Wheel, Point{900.0f, 700.0f}, -0.25f});
+  }
+
+  expect(cells.steps_ == std::vector<int>{1, -1, -1, 1, 1},
+         "a trackpad's fractions step once per whole notch");
 }
 
 } // namespace

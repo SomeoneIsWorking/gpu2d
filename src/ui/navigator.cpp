@@ -805,8 +805,9 @@ bool Navigator::wrap(Entry &entry, Direction direction) {
   std::vector<std::size_t> indexes;
   for (std::size_t i = 0; i < items.size(); ++i) {
     const Rect box = items[i].widget->frame();
-    const bool inList = list == nullptr ? items[i].groups.empty()
-                                        : !items[i].groups.empty() && items[i].groups.back() == list;
+    const bool inList = list == nullptr
+                            ? items[i].groups.empty()
+                            : !items[i].groups.empty() && items[i].groups.back() == list;
     const bool inColumn = box.x < at.right() && at.x < box.right();
     if (items[i].widget != here->widget && inList && inColumn) {
       boxes.push_back(box);
@@ -899,12 +900,10 @@ bool Navigator::act(Action action) {
   if (!handled) {
     switch (action) {
     case Action::Up:
-      handled = move(*entry, Direction::Up) || nudge(*entry, -1) ||
-                wrap(*entry, Direction::Up);
+      handled = move(*entry, Direction::Up) || nudge(*entry, -1) || wrap(*entry, Direction::Up);
       break;
     case Action::Down:
-      handled = move(*entry, Direction::Down) || nudge(*entry, 1) ||
-                wrap(*entry, Direction::Down);
+      handled = move(*entry, Direction::Down) || nudge(*entry, 1) || wrap(*entry, Direction::Down);
       break;
     case Action::Left:
       handled = move(*entry, Direction::Left);
@@ -1084,9 +1083,18 @@ bool Navigator::pointer(const PointerEvent &event) {
   if (focused == nullptr) {
     return false;
   }
+  if ((event.wheel < 0.0f) != (view.wheelCarry < 0.0f)) {
+    view.wheelCarry = 0.0f;
+  }
+  view.wheelCarry += event.wheel;
+  const float notches = std::trunc(view.wheelCarry);
+  if (notches == 0.0f) {
+    return true;
+  }
+  view.wheelCarry -= notches;
   Context context{*this, screen};
   ++busy_;
-  const bool handled = focused->wheel(event.wheel, context);
+  const bool handled = focused->wheel(notches, context);
   --busy_;
   settle(context);
   return handled;

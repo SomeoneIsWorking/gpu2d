@@ -82,6 +82,8 @@ public:
   std::string adjusting;
   /// Its level when adjusting began, which Back puts back.
   int adjustingFrom{};
+  /// Wheel notches short of a whole one, held for the focused widget; a trackpad sends fractions.
+  float wheelCarry{};
 
 private:
   std::map<std::string, Scroll, std::less<>> scrolls_;
@@ -252,11 +254,11 @@ public:
   /// The pointer moved to `at`, inside its frame, after it took any focus.
   virtual void hover(Point /*at*/, ActContext & /*context*/) {
   }
-  /// Wheel notches while focused with no scroll view under the pointer; true when taken.
   /// Takes the clipboard's `text`; true when it did.
   virtual bool paste(std::string_view /*text*/, ActContext & /*context*/) {
     return false;
   }
+  /// Whole wheel notches while focused with no scroll view under the pointer; true when taken.
   virtual bool wheel(float /*notches*/, ActContext & /*context*/) {
     return false;
   }
