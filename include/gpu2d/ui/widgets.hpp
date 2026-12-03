@@ -248,6 +248,11 @@ public:
     marked_ = marked;
     return *this;
   }
+  /// Draws an icon in a square before the words, in the title's colour.
+  Item &leading(std::function<void(Painter &, const Rect &, Colour)> mark) {
+    leading_ = std::move(mark);
+    return *this;
+  }
   /// Dims it and takes it out of the focus order.
   Item &disable(bool disabled = true) noexcept {
     disabled_ = disabled;
@@ -295,9 +300,13 @@ protected:
   }
 
 private:
+  /// The leading icon's square and the gap after it; nothing without one.
+  [[nodiscard]] float leadRoom(const Theme &theme) const noexcept;
+
   Text text_;
   std::string value_;
   std::function<void()> pressed_;
+  std::function<void(Painter &, const Rect &, Colour)> leading_;
   std::string verb_;
   bool opens_{false};
   struct Confirm {
