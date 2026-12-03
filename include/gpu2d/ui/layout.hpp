@@ -174,7 +174,7 @@ public:
 /// One child in a clipped frame, scrolled. Its offset is the screen's, kept by the view's id,
 /// which therefore must not be empty; it eases to where the focus or the wheel sends it, and a drag
 /// up or down moves it with the pointer. The child stands in from the sides by the focus ring, and
-/// from the scroll bar when one shows, so a ring stays in the frame and off the bar.
+/// from the scroll bar when it scrolls, so a ring stays in the frame and off the bar.
 class ScrollView : public Widget {
 public:
   explicit ScrollView(std::string id) : Widget{std::move(id)} {
@@ -196,7 +196,7 @@ public:
   [[nodiscard]] bool remembersFocus() const override {
     return true;
   }
-  /// Its content, then a bar showing how far it is scrolled while touch controls show.
+  /// Its content, then a bar showing how far it is scrolled.
   void paint(Painter &painter) const override;
 
 private:

@@ -1,17 +1,13 @@
 #include "gpu2d/ui/layout.hpp"
 
+#include "gpu2d/ui/scroll_bar.hpp"
+
 #include <algorithm>
 #include <limits>
 #include <numeric>
 
 namespace gpu2d::ui {
 namespace {
-
-/// A scroll bar's width and its shortest length, in dp.
-constexpr float scrollBarDp = 4.0f;
-constexpr float scrollBarMinDp = 32.0f;
-/// The bar with a bar's width either side of it, in bar widths.
-constexpr float scrollBarGutter = 3.0f;
 
 /// The child's height when it is `width` wide: its fixed one or what it measures.
 float heightOf(LayoutContext &context, Widget &child, float width) {
@@ -397,7 +393,7 @@ void ScrollView::arrange(LayoutContext &context, const Rect &frame) {
   const float room = ringRoom(context.theme);
   float width = std::max(0.0f, frame.width - room * 2.0f);
   float height = heightOf(context, content, width);
-  if (context.touch && height > frame.height) {
+  if (height > frame.height) {
     width = std::max(0.0f, width - context.theme.px(scrollBarDp) * scrollBarGutter);
     height = heightOf(context, content, width);
   }
@@ -415,15 +411,9 @@ void ScrollView::arrange(LayoutContext &context, const Rect &frame) {
 
 void ScrollView::paint(Painter &painter) const {
   paintChildren(painter);
-  if (!painter.touch || limit_ <= 0.0f) {
-    return;
-  }
   const float width = painter.px(scrollBarDp);
-  const float whole = frame_.height + limit_;
-  const float length = std::max(frame_.height * frame_.height / whole, painter.px(scrollBarMinDp));
-  const float y = frame_.y + (frame_.height - length) * (offset_ / limit_);
-  const Rect bar{frame_.right() - width * 2.0f, y, width, length};
-  painter.canvas.fillRoundRect(bar, width * 0.5f, painter.fade(painter.theme.colours.inkFaint));
+  const Rect track{frame_.right() - width * 2.0f, frame_.y, width, frame_.height};
+  paintScrollBar(painter, track, ScrollSpan{frame_.height, offset_, limit_});
 }
 
 } // namespace gpu2d::ui
