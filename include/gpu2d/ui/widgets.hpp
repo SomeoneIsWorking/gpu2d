@@ -460,6 +460,9 @@ public:
   struct Tab {
     std::string key;
     std::string label;
+    /// Draws the tab's icon in the square before its label, in the label's colour; none when
+    /// empty.
+    std::function<void(Painter &, const Rect &, Colour)> mark{};
   };
 
   Tabs(std::string id, std::vector<Tab> tabs, std::size_t chosen,

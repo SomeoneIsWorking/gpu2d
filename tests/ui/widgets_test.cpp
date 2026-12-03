@@ -646,6 +646,22 @@ void aValueTakesWhatTheWordsLeave() {
          "beside a title that needs the row it keeps only its share");
 }
 
+void aTabWithAnIconMakesRoomForIt() {
+  test::FakeText text;
+  ui::Theme theme;
+  ui::ViewState state;
+  ui::LayoutContext context{theme, text, state, 0.0};
+  const auto width = [&context](ui::Tabs::Tab tab) {
+    ui::Tabs tabs{"tabs", {std::move(tab)}, 0, nullptr, ui::Orientation::Horizontal};
+    return tabs.measure(context, 1000.0f).width;
+  };
+  const float plain = width(ui::Tabs::Tab{"a", "Audio"});
+  const float marked = width(ui::Tabs::Tab{
+      "a", "Audio", [](ui::Painter & /*painter*/, const Rect & /*box*/, Colour /*ink*/) {
+      }});
+  expect(marked > plain + theme.px(theme.type.body), "an icon widens the tab by its square");
+}
+
 void fittedAroundKeepsAPlaceInView() {
   // The fake face is half the size a byte wide; at size 2 a byte is a pixel and "…" three.
   test::FakeText text;
@@ -733,6 +749,7 @@ void toastComesAndGoes() {
 
 int main() {
   headingsAndFactsTakeNoFocus();
+  aTabWithAnIconMakesRoomForIt();
   toggleFlipsOnA();
   choiceOpensAListAndLeavesLeftAndRightToTheFocus();
   choicePressesOpen();

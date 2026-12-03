@@ -954,10 +954,10 @@ namespace {
 /// One tab: focusing it chooses it; A goes on into what it shows.
 class TabButton : public Widget {
 public:
-  TabButton(std::string id, std::string label, bool chosen, Orientation orientation,
+  TabButton(std::string id, Tabs::Tab tab, bool chosen, Orientation orientation,
             std::function<void()> choose)
-      : Widget{std::move(id)}, label_{std::move(label)}, chosen_{chosen}, orientation_{orientation},
-        choose_{std::move(choose)} {
+      : Widget{std::move(id)}, label_{std::move(tab.label)}, mark_{std::move(tab.mark)},
+        chosen_{chosen}, orientation_{orientation}, choose_{std::move(choose)} {
   }
   [[nodiscard]] Size measure(LayoutContext &context, float maxWidth) override {
     const Theme &theme = context.theme;
@@ -973,7 +973,8 @@ public:
       shown_ = label_;
       return;
     }
-    shown_ = fitted(context.text, label_, frame.width - theme.px(theme.spacing.pad) * 2.0f,
+    shown_ = fitted(context.text, label_,
+                    frame.width - theme.px(theme.spacing.pad) * 2.0f - markRoom(theme),
                     theme.px(theme.type.body));
   }
   [[nodiscard]] bool focusable() const override {
@@ -1009,10 +1010,11 @@ public:
     }
     painter.canvas.fillRoundRect(frame_, rowRadius(theme), painter.fade(fill));
     const float centreY = frame_.y + frame_.height * 0.5f;
+    const Colour ink = chosen_ || focused ? theme.colours.ink : theme.colours.inkMuted;
     if (orientation_ == Orientation::Vertical) {
-      painter.label(shown_, Point{frame_.x + painter.px(theme.spacing.pad), centreY},
-                    theme.type.body,
-                    chosen_ || focused ? theme.colours.ink : theme.colours.inkMuted);
+      const float left = frame_.x + painter.px(theme.spacing.pad);
+      paintMark(painter, left, centreY, ink);
+      painter.label(shown_, Point{left + markRoom(theme), centreY}, theme.type.body, ink);
       if (chosen_) {
         const float bar = painter.px(4.0f);
         const float height = frame_.height * 0.4f;
@@ -1022,19 +1024,35 @@ public:
       }
       return;
     }
-    const float width = painter.text.measure(shown_, painter.px(theme.type.body));
-    painter.label(shown_, Point{frame_.x + (frame_.width - width) * 0.5f, centreY}, theme.type.body,
-                  chosen_ || focused ? theme.colours.ink : theme.colours.inkMuted);
+    const float width = painter.text.measure(shown_, painter.px(theme.type.body)) + markRoom(theme);
+    const float left = frame_.x + (frame_.width - width) * 0.5f;
+    paintMark(painter, left, centreY, ink);
+    painter.label(shown_, Point{left + markRoom(theme), centreY}, theme.type.body, ink);
   }
 
 private:
+  [[nodiscard]] static float markSide(const Theme &theme) noexcept {
+    return theme.px(theme.type.body) * 1.2f;
+  }
+  /// The icon's square and the gap after it; nothing without an icon.
+  [[nodiscard]] float markRoom(const Theme &theme) const noexcept {
+    return mark_ ? markSide(theme) + theme.px(theme.spacing.pad) * 0.5f : 0.0f;
+  }
+  void paintMark(Painter &painter, float left, float centreY, Colour ink) const {
+    if (!mark_) {
+      return;
+    }
+    const float side = markSide(painter.theme);
+    mark_(painter, Rect{left, centreY - side * 0.5f, side, side}, ink);
+  }
   [[nodiscard]] float wholeWidth(LayoutContext &context) const {
     const Theme &theme = context.theme;
     return context.text.measure(label_, theme.px(theme.type.body)) +
-           theme.px(theme.spacing.pad) * 2.0f;
+           theme.px(theme.spacing.pad) * 2.0f + markRoom(theme);
   }
 
   std::string label_;
+  std::function<void(Painter &, const Rect &, Colour)> mark_;
   bool chosen_;
   Orientation orientation_;
   std::function<void()> choose_;
@@ -1049,8 +1067,8 @@ Tabs::Tabs(std::string id, std::vector<Tab> tabs, std::size_t chosen,
       chosen_{std::min(chosen, tabs_.empty() ? 0 : tabs_.size() - 1)}, chose_{std::move(chose)},
       orientation_{orientation} {
   for (std::size_t i = 0; i < tabs_.size(); ++i) {
-    adopt(std::make_unique<TabButton>(tabId(tabs_[i].key), tabs_[i].label, i == chosen_,
-                                      orientation_, [this, i] {
+    adopt(std::make_unique<TabButton>(tabId(tabs_[i].key), tabs_[i], i == chosen_, orientation_,
+                                      [this, i] {
                                         chosen_ = i;
                                         if (chose_) {
                                           chose_(i);
