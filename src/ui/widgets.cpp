@@ -89,6 +89,14 @@ std::string fittedBeside(Typesetter &typesetter, std::string_view text, float en
   return fitted(typesetter, text, std::max(0.0f, end - beside), size);
 }
 
+/// The square an icon before a label takes, and the gap after it.
+float markSide(const Theme &theme) noexcept {
+  return theme.px(theme.type.body) * 1.2f;
+}
+float markRoom(const Theme &theme) noexcept {
+  return markSide(theme) + theme.px(theme.spacing.pad) * 0.5f;
+}
+
 } // namespace
 
 // Label
@@ -469,7 +477,11 @@ float Item::endRoom(LayoutContext &context, float width) const {
   }
   const float words = std::max(context.text.measure(text_.title, theme.px(theme.type.body)),
                                context.text.measure(text_.subtitle, theme.px(theme.type.caption)));
-  return std::max(share, width - words - theme.px(theme.spacing.pad));
+  return std::max(share, width - words - leadRoom(theme) - theme.px(theme.spacing.pad));
+}
+
+float Item::leadRoom(const Theme &theme) const noexcept {
+  return leading_ ? markRoom(theme) : 0.0f;
 }
 
 void Item::arrange(LayoutContext &context, const Rect &frame) {
@@ -480,7 +492,7 @@ void Item::arrange(LayoutContext &context, const Rect &frame) {
   const float end = trailingWidth(context, inner);
   const float endGap = end > 0.0f ? theme.px(theme.spacing.pad) : 0.0f;
   trailing_ = Rect{frame.right() - pad - end, frame.y, end, frame.height};
-  float room = std::max(0.0f, inner - end - endGap);
+  float room = std::max(0.0f, inner - end - endGap - leadRoom(theme));
   chipBox_ = Rect{};
   chipShown_.clear();
   if (!chip_.empty()) {
@@ -497,7 +509,7 @@ void Item::arrange(LayoutContext &context, const Rect &frame) {
   }
   // Compared as the sum an end sized from the title was, so float rounding never cuts that title.
   const float title = context.text.measure(text_.title, theme.px(theme.type.body));
-  titleShown_ = chip_.empty() && inner - title - endGap >= end
+  titleShown_ = chip_.empty() && inner - leadRoom(theme) - title - endGap >= end
                     ? text_.title
                     : fitted(context.text, text_.title, room, theme.px(theme.type.body));
   subtitleShown_ = fitted(context.text, text_.subtitle, room, theme.px(theme.type.caption));
@@ -593,8 +605,13 @@ void Item::paint(Painter &painter) const {
   painter.canvas.fillRoundRect(
       frame_, rowRadius(theme),
       painter.fade(focused ? theme.colours.controlFocused : theme.colours.control));
-  const float x = frame_.x + painter.px(theme.spacing.pad);
+  const float left = frame_.x + painter.px(theme.spacing.pad);
   const float centreY = frame_.y + frame_.height * 0.5f;
+  if (leading_) {
+    const float side = markSide(theme);
+    leading_(painter, Rect{left, centreY - side * 0.5f, side, side}, theme.colours.ink);
+  }
+  const float x = left + leadRoom(theme);
   if (subtitleShown_.empty()) {
     painter.label(titleShown_, Point{x, centreY}, theme.type.body, theme.colours.ink);
   } else {
@@ -1031,12 +1048,9 @@ public:
   }
 
 private:
-  [[nodiscard]] static float markSide(const Theme &theme) noexcept {
-    return theme.px(theme.type.body) * 1.2f;
-  }
   /// The icon's square and the gap after it; nothing without an icon.
   [[nodiscard]] float markRoom(const Theme &theme) const noexcept {
-    return mark_ ? markSide(theme) + theme.px(theme.spacing.pad) * 0.5f : 0.0f;
+    return mark_ ? ::gpu2d::ui::markRoom(theme) : 0.0f;
   }
   void paintMark(Painter &painter, float left, float centreY, Colour ink) const {
     if (!mark_) {
