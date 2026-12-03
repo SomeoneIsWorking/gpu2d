@@ -91,6 +91,7 @@ add_library(gpu2d_ui STATIC
   src/ui/focus.cpp
   src/ui/widget.cpp
   src/ui/layout.cpp
+  src/ui/scroll_bar.cpp
   src/ui/widgets.cpp
   src/ui/cell_grid.cpp
   src/ui/tab_dock.cpp

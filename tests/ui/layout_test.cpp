@@ -6,6 +6,7 @@
 #include "fakes.hpp"
 #include "gpu2d/ui/focus.hpp"
 #include "gpu2d/ui/layout.hpp"
+#include "gpu2d/ui/scroll_bar.hpp"
 #include "gpu2d/ui/text_fit.hpp"
 #include "gpu2d/ui/widgets.hpp"
 
@@ -191,16 +192,28 @@ void scrollViewKeepsTheRingInsideAndOffTheBar() {
   const Rect frame{20.0f, 0.0f, 300.0f, 200.0f};
   view.arrange(layout.context, frame);
   near(column.frame().x - ring, frame.x, "a ring on the content starts inside the view");
-  near(column.frame().right() + ring, frame.right(), "and ends inside it");
-  layout.context.touch = true;
-  view.arrange(layout.context, frame);
   near(column.frame().right() + ring, frame.right() - bar * 3.0f,
-       "with a bar it ends a bar's width short of it");
+       "content that scrolls ends a bar's width either side of the bar short of the view");
   ui::ScrollView shortView{"short"};
   auto &shortColumn = shortView.content<ui::Column>();
   shortColumn.add<ui::Spacer>(0.0f).fixHeight(50.0f);
   shortView.arrange(layout.context, frame);
   near(shortColumn.frame().right() + ring, frame.right(), "content that fits leaves no room");
+}
+
+void scrollThumbFollowsTheOffset() {
+  const Rect down{0.0f, 0.0f, 4.0f, 200.0f};
+  const Rect top = ui::scrollThumb(down, {100.0f, 0.0f, 300.0f}, 32.0f);
+  near(top.y, 0.0f, "a view at its start has the thumb at the track's start");
+  near(top.height, 50.0f, "the thumb is as long as the shown part of the whole");
+  const Rect end = ui::scrollThumb(down, {100.0f, 300.0f, 300.0f}, 32.0f);
+  near(end.y + end.height, 200.0f, "at its end, at the track's end");
+  const Rect across{0.0f, 10.0f, 400.0f, 4.0f};
+  const Rect many = ui::scrollThumb(across, {1.0f, 50.0f, 100.0f}, 32.0f);
+  near(many.width, 32.0f, "a long list keeps the shortest thumb");
+  near(many.x, (400.0f - 32.0f) * 0.5f, "and runs along a wide track");
+  const Rect none = ui::scrollThumb(down, {200.0f, 0.0f, 0.0f}, 32.0f);
+  expect(none.height == 0.0f, "nothing that scrolls has no thumb");
 }
 
 void spatialFocusPrefersStraightAhead() {
@@ -259,6 +272,7 @@ int main() {
   gridAndCentre();
   scrollViewClampsItsOffset();
   scrollViewKeepsTheRingInsideAndOffTheBar();
+  scrollThumbFollowsTheOffset();
   spatialFocusPrefersStraightAhead();
   spatialFocusTouchingIsNotOverlapping();
   std::printf("ui layout: all checks passed\n");
