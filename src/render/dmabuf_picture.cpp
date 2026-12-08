@@ -128,9 +128,7 @@ void DmabufPicture::show(DmabufYcbcr picture, const YcbcrToRgb &colour) {
       wrap(*device_, picture.luma, SDL_GPU_TEXTUREFORMAT_R8_UNORM, picture.width, picture.height);
   const TextureHandle chroma = wrap(*device_, picture.chroma, SDL_GPU_TEXTUREFORMAT_R8G8_UNORM,
                                     picture.width / 2, picture.height / 2);
-  if (!target_ || target_->width() != picture.width || target_->height() != picture.height) {
-    target_.emplace(*device_, picture.width, picture.height);
-  }
+  RenderTarget &target = targetOf(picture.width, picture.height);
   SDL_GPUGraphicsPipeline *pipeline = pipeline_.get(RenderTarget::format, BlendMode::Replace);
 
   SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(device_);
@@ -138,7 +136,7 @@ void DmabufPicture::show(DmabufYcbcr picture, const YcbcrToRgb &colour) {
     throw GpuError{"cannot record a picture's draw"};
   }
   SDL_GPUColorTargetInfo into{};
-  into.texture = target_->surface().texture;
+  into.texture = target.surface().texture;
   into.load_op = SDL_GPU_LOADOP_DONT_CARE;
   into.store_op = SDL_GPU_STOREOP_STORE;
   // The picture before may still be drawn from; SDL gives this one a texture of its own.
@@ -156,12 +154,49 @@ void DmabufPicture::show(DmabufYcbcr picture, const YcbcrToRgb &colour) {
   SDL_PushGPUFragmentUniformData(commands, 0, &colour, sizeof colour);
   SDL_DrawGPUPrimitives(pass, 4, 1, 0, 0);
   SDL_EndGPURenderPass(pass);
+  submit(commands, std::move(picture.owner));
+}
+
+void DmabufPicture::show(DmabufRgba picture) {
+  retire();
+  if (picture.width <= 0 || picture.height <= 0) {
+    throw std::invalid_argument{"a picture needs a positive size"};
+  }
+  const TextureHandle rgba =
+      wrap(*device_, picture.plane, RenderTarget::format, picture.width, picture.height);
+  RenderTarget &target = targetOf(picture.width, picture.height);
+  SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(device_);
+  if (commands == nullptr) {
+    throw GpuError{"cannot record a picture's copy"};
+  }
+  SDL_GPUBlitInfo blit{};
+  blit.source.texture = rgba.get();
+  blit.source.w = static_cast<Uint32>(picture.width);
+  blit.source.h = static_cast<Uint32>(picture.height);
+  blit.destination.texture = target.surface().texture;
+  blit.destination.w = static_cast<Uint32>(picture.width);
+  blit.destination.h = static_cast<Uint32>(picture.height);
+  blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
+  blit.filter = SDL_GPU_FILTER_NEAREST;
+  // The picture before may still be drawn from; SDL gives this one a texture of its own.
+  blit.cycle = true;
+  SDL_BlitGPUTexture(commands, &blit);
+  submit(commands, std::move(picture.owner));
+}
+
+RenderTarget &DmabufPicture::targetOf(int width, int height) {
+  if (!target_ || target_->width() != width || target_->height() != height) {
+    target_.emplace(*device_, width, height);
+  }
+  return *target_;
+}
+
+void DmabufPicture::submit(SDL_GPUCommandBuffer *commands, std::shared_ptr<const void> owner) {
   SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
   if (fence == nullptr) {
     throw GpuError{"cannot submit a picture's draw"};
   }
-  reading_.push_back(
-      Reading{.fence = FenceHandle{device_, fence}, .owner = std::move(picture.owner)});
+  reading_.push_back(Reading{.fence = FenceHandle{device_, fence}, .owner = std::move(owner)});
 }
 
 std::optional<TextureView> DmabufPicture::view(Filter filter) const noexcept {
