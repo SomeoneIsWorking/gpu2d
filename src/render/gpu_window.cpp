@@ -3,6 +3,7 @@
 #include <array>
 #include <string>
 
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_properties.h>
 
@@ -81,6 +82,9 @@ SDL_GPUPresentMode choosePresentMode(SDL_GPUDevice *device, SDL_Window *window, 
 GpuWindow::GpuWindow(const WindowOptions &options) {
   try {
     translucent_ = window_platform::prepareWindow();
+    if (!options.videoDrivers.empty()) {
+      SDL_SetHint(SDL_HINT_VIDEO_DRIVER, options.videoDrivers.c_str());
+    }
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
       throw GpuError{"cannot start SDL video"};
     }

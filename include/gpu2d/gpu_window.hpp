@@ -22,6 +22,9 @@ struct WindowOptions {
   int width{};
   int height{};
   bool hidden{false};
+  /// SDL's video drivers to try, in order (`SDL_HINT_VIDEO_DRIVER`, "wayland,x11"); empty for
+  /// SDL's own order.
+  std::string videoDrivers{};
 };
 
 /// A size in pixels.
@@ -49,7 +52,7 @@ public:
   [[nodiscard]] PixelSize pixelSize() const;
   /// The GPU's name as the driver reports it.
   [[nodiscard]] std::string deviceName() const;
-  /// SDL's GPU driver: "metal"[quote removed]"vulkan" elsewhere.
+  /// SDL's GPU driver: "metal" on Apple systems, "vulkan" elsewhere.
   [[nodiscard]] std::string driver() const;
   /// Whether the window's alpha reaches the compositor: X11 with a 32-bit visual, or Apple systems;
   /// false where it is opaque, or on Android, where the Activity sets the surface's format.

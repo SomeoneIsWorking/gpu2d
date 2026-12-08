@@ -48,8 +48,11 @@ public:
   static constexpr int size = 64;
 
   GpuFixture()
-      : window_{
-            WindowOptions{.title = "gpu2d test", .width = size, .height = size, .hidden = true}},
+      : window_{WindowOptions{.title = "gpu2d test",
+                              .width = size,
+                              .height = size,
+                              .hidden = true,
+                              .videoDrivers = {}}},
         canvas_{window_.device()}, target_{window_.device(), size, size} {
   }
 
