@@ -1,7 +1,8 @@
-// dmabuf_picture — a 4:2:0 picture with interleaved chroma (NV12's layout) that lies in DMA-BUFs,
-// such as a hardware video decoder's, sampled where it lies and drawn into an RGBA target on the
-// GPU, with no copy through the CPU. Each picture's planes are wrapped for one draw and its owner
-// kept until the GPU has read them. Only a device `GpuWindow` opened with `importsDmabuf` can.
+// dmabuf_picture — a picture that lies in DMA-BUFs, sampled where it lies and drawn into an RGBA
+// target on the GPU, with no copy through the CPU: a 4:2:0 picture with interleaved chroma (NV12's
+// layout), such as a hardware video decoder's, or one RGBA plane, such as another device's. Each
+// picture's planes are wrapped for one draw and its owner kept until the GPU has read them. Only a
+// device `GpuWindow` opened with `importsDmabuf` can.
 #pragma once
 
 #include <cstdint>
@@ -41,6 +42,16 @@ struct DmabufYcbcr {
   std::shared_ptr<const void> owner;
 };
 
+/// A `width` x `height` picture of one plane, four bytes a pixel: red, green, blue, alpha. Its
+/// writer left it in Vulkan's GENERAL layout, released to the foreign queue family.
+struct DmabufRgba {
+  DmabufPlane plane;
+  int width{};
+  int height{};
+  /// Keeps the buffer open and its contents unchanged until the GPU has read it.
+  std::shared_ptr<const void> owner;
+};
+
 /// RGB from YCbCr samples in [0, 1]: each of red, green and blue is its row's dot product with
 /// (Y, Cb, Cr, 1).
 struct YcbcrToRgb {
@@ -64,6 +75,8 @@ public:
   /// draw is submitted, so later submissions on the device see it. Throws GpuError when the device
   /// cannot wrap its planes (no import, or a format and modifier its driver cannot sample).
   void show(DmabufYcbcr picture, const YcbcrToRgb &colour);
+  /// Copies `picture` into the target, which then holds it, as `show` draws a 4:2:0 one.
+  void show(DmabufRgba picture);
 
   /// The picture shown last, opaque; nothing before the first.
   [[nodiscard]] std::optional<TextureView> view(Filter filter = Filter::Linear) const noexcept;
@@ -78,6 +91,10 @@ private:
   };
   /// Lets go of the pictures the GPU has finished reading.
   void retire();
+  /// The target, `width` x `height`.
+  RenderTarget &targetOf(int width, int height);
+  /// Submits `commands`, keeping `owner` until they have run.
+  void submit(SDL_GPUCommandBuffer *commands, std::shared_ptr<const void> owner);
 
   SDL_GPUDevice *device_;
   PipelineSet pipeline_;
