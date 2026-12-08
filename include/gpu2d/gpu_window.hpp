@@ -22,6 +22,9 @@ struct WindowOptions {
   int width{};
   int height{};
   bool hidden{false};
+  /// SDL's video drivers to try, in order (`SDL_HINT_VIDEO_DRIVER`, "wayland,x11"); empty for
+  /// SDL's own order.
+  std::string videoDrivers{};
 };
 
 /// A size in pixels.
