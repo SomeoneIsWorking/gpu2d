@@ -232,6 +232,43 @@ void layerRedrawsWhenAsked(GpuFixture &gpu) {
   expectPixel(moved, 28, 8, Pixel{0, 255, 0, 255}, "where it moved to", 0);
 }
 
+void layerKeepsItsArea(GpuFixture &gpu) {
+  gpu2d::Layer layer;
+  int drawn = 0;
+  const auto paint = [&drawn](Canvas &canvas) {
+    ++drawn;
+    canvas.fillRect(Rect{8.0f, 8.0f, 16.0f, 16.0f}, red);
+    canvas.fillRect(Rect{40.0f, 40.0f, 8.0f, 8.0f}, red);
+  };
+  const Rect area{7.5f, 8.0f, 16.0f, 16.0f};
+  static_cast<void>(gpu.draw([&](Canvas &canvas) {
+    canvas.layer(layer, area, false, [&] {
+      paint(canvas);
+    });
+  }));
+  const auto kept = gpu.draw([&](Canvas &canvas) {
+    canvas.layer(layer, area, false, [&] {
+      paint(canvas);
+    });
+  });
+  expect(drawn == 1, "an unchanged area layer is drawn once");
+  expectPixel(kept, 8, 8, opaqueRed, "its area is replayed where it was drawn", 0);
+  expectPixel(kept, 23, 23, opaqueRed, "to the area's far corner", 0);
+  expectPixel(kept, 44, 44, clear, "what was drawn outside the area is not kept", 0);
+  const auto moved = gpu.draw([&](Canvas &canvas) {
+    canvas.pushClip(Rect{0.0f, 0.0f, 32.0f, 64.0f});
+    canvas.pushTransform(Transform::translate(Point{20.0f, 0.0f}));
+    canvas.layer(layer, area, false, [&] {
+      paint(canvas);
+    });
+    canvas.popTransform();
+    canvas.popClip();
+  });
+  expect(drawn == 2, "a moved area layer is drawn again");
+  expectPixel(moved, 30, 12, opaqueRed, "where it moved to", 0);
+  expectPixel(moved, 36, 12, clear, "and the clip cuts its cover", 0);
+}
+
 } // namespace
 
 void upscaledKeepsItsEdge(GpuFixture &gpu) {
@@ -268,6 +305,7 @@ int main() {
   blurSpreads(gpu);
   layerReplays(gpu);
   layerRedrawsWhenAsked(gpu);
+  layerKeepsItsArea(gpu);
   upscaledKeepsItsEdge(gpu);
   std::printf("canvas: all checks passed\n");
   return 0;

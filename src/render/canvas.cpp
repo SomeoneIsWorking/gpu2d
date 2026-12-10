@@ -46,6 +46,15 @@ SDL_Rect inside(const Rect &area, const SDL_Rect &bounds) {
   return SDL_Rect{left, top, std::max(right - left, 0), std::max(bottom - top, 0)};
 }
 
+/// Whole pixels covering `area`, within `bounds`.
+SDL_Rect around(const Rect &area, const SDL_Rect &bounds) {
+  const int left = std::max(static_cast<int>(std::floor(area.x)), bounds.x);
+  const int top = std::max(static_cast<int>(std::floor(area.y)), bounds.y);
+  const int right = std::min(static_cast<int>(std::ceil(area.right())), bounds.x + bounds.w);
+  const int bottom = std::min(static_cast<int>(std::ceil(area.bottom())), bounds.y + bounds.h);
+  return SDL_Rect{left, top, std::max(right - left, 0), std::max(bottom - top, 0)};
+}
+
 bool sameScissor(const SDL_Rect &a, const SDL_Rect &b) {
   return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
 }
@@ -347,23 +356,59 @@ void Canvas::cover(const TextureView &texture) {
 
 void Canvas::layer(Layer &layer, bool changed, const std::function<void()> &paint) {
   const Pass &pass = current();
+  keep(layer, SDL_Rect{0, 0, pass.target.width, pass.target.height}, changed, paint);
+}
+
+void Canvas::layer(Layer &layer, const Rect &area, bool changed,
+                   const std::function<void()> &paint) {
+  const Pass &pass = current();
+  keep(layer, around(transform().apply(area), SDL_Rect{0, 0, pass.target.width, pass.target.height}),
+       changed, paint);
+}
+
+void Canvas::keep(Layer &layer, const SDL_Rect &region, bool changed,
+                  const std::function<void()> &paint) {
+  if (region.w <= 0 || region.h <= 0) {
+    return;
+  }
   const Transform now = transform();
-  const SDL_Rect clip =
-      clips_.empty() ? SDL_Rect{0, 0, pass.target.width, pass.target.height} : clips_.back();
-  const bool sized = layer.target_ && layer.target_->width() == pass.target.width &&
-                     layer.target_->height() == pass.target.height;
+  const bool sized = layer.target_ && layer.target_->width() == region.w &&
+                     layer.target_->height() == region.h;
   const bool placed = now.scale == layer.scale_ && now.offset.x == layer.offset_.x &&
-                      now.offset.y == layer.offset_.y && sameScissor(clip, layer.clip_);
+                      now.offset.y == layer.offset_.y && region.x == layer.origin_.x &&
+                      region.y == layer.origin_.y;
   if (!sized) {
-    layer.target_.emplace(*device_, pass.target.width, pass.target.height);
+    layer.target_.emplace(*device_, region.w, region.h);
   }
   if (changed || !sized || !placed) {
-    drawLayer(layer.target_->surface(), paint);
+    // Drawn unclipped in the layer's own pixels; the clip applies to the cover.
+    std::vector<Transform> transforms{
+        Transform::translate(Point{static_cast<float>(-region.x), static_cast<float>(-region.y)})
+            .after(now)};
+    std::vector<SDL_Rect> clips;
+    transforms.swap(transforms_);
+    clips.swap(clips_);
+    try {
+      drawLayer(layer.target_->surface(), paint);
+    } catch (...) {
+      transforms.swap(transforms_);
+      clips.swap(clips_);
+      throw;
+    }
+    transforms.swap(transforms_);
+    clips.swap(clips_);
     layer.scale_ = now.scale;
     layer.offset_ = now.offset;
-    layer.clip_ = clip;
+    layer.origin_ = SDL_Point{region.x, region.y};
   }
-  cover(layer.target_->view(Filter::Nearest));
+  std::vector<Transform> transforms;
+  transforms.swap(transforms_);
+  const TextureView view = layer.target_->view(Filter::Nearest);
+  image(view, Rect{0.0f, 0.0f, static_cast<float>(region.w), static_cast<float>(region.h)},
+        Rect{static_cast<float>(region.x), static_cast<float>(region.y),
+             static_cast<float>(region.w), static_cast<float>(region.h)},
+        Colour{.r = 255, .g = 255, .b = 255, .a = 255});
+  transforms.swap(transforms_);
 }
 
 RenderTarget &Canvas::strip(int width, int height) {

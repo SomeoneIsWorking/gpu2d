@@ -62,15 +62,15 @@ struct Ring {
   float endDegrees{};
 };
 
-/// Draws that change rarely, kept in a target the screen's size and replayed each frame
-/// (`Canvas::layer`).
+/// Draws that change rarely, kept in a target the size of the part of the screen they cover and
+/// replayed each frame (`Canvas::layer`).
 class Layer {
 private:
   friend class Canvas;
   std::optional<RenderTarget> target_;
   float scale_{};
   Point offset_{};
-  SDL_Rect clip_{};
+  SDL_Point origin_{};
 };
 
 class Canvas {
@@ -120,14 +120,21 @@ public:
   /// The whole of `texture` (premultiplied) over the whole current target, past the transform and
   /// the clip.
   void cover(const TextureView &texture);
-  /// Covers the current target with `layer`, first drawing `paint` into it (`drawLayer`) when
-  /// `changed`, or when the target's size, the transform or the clip differ from its last draw.
+  /// Covers the current target with `layer`, first drawing `paint` into it when `changed`, or when
+  /// the target's size or the transform differ from its last draw. The clip applies to the cover.
   void layer(Layer &layer, bool changed, const std::function<void()> &paint);
+  /// As `layer`, keeping only `area` (drawing coordinates, rounded out to whole pixels within the
+  /// target): what `paint` draws outside it is lost.
+  void layer(Layer &layer, const Rect &area, bool changed, const std::function<void()> &paint);
 
   /// Encodes the frame into `commands` and starts the next. The caller submits `commands`.
   void submit(SDL_GPUCommandBuffer *commands);
 
 private:
+  /// `layer`'s work over `region`, in the current target's pixels.
+  void keep(Layer &layer, const SDL_Rect &region, bool changed,
+            const std::function<void()> &paint);
+
   enum class BatchKind : std::uint8_t { Shapes, Mesh, BlurHorizontal, BlurVertical, Upscale };
 
   /// A run of draws with one state. `first` and `count` are shape instances, mesh indices or

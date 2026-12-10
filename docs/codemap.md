@@ -41,9 +41,11 @@ uploads shape records, vertices and indices once and encodes every pass. The cal
 command buffer, then calls `Text::retire()` so labels not drawn that frame free their atlas cells.
 
 A kept layer: `Canvas::layer(layer, changed, paint)` inserts a pass into the layer's own target
-before the current pass, under the current transform and clip, only when the caller says its draws
-changed or the target's size, transform or clip moved; every frame it then covers the target with
-the layer. Draws that stand still cost one textured quad a frame.
+before the current pass, under the current transform, only when the caller says its draws changed
+or the target's size or the transform moved; every frame it then covers the target with the layer,
+cut by the current clip. `Canvas::layer(layer, area, changed, paint)` keeps only `area`, rounded
+out to whole pixels: its target is that size and its cover draws only there. Draws that stand still
+cost one textured quad a frame, over the pixels they cover.
 
 ## Invariants
 
