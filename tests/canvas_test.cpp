@@ -167,6 +167,71 @@ void blurSpreads(GpuFixture &gpu) {
   expectPixel(frame, 9, 17, Pixel{0, 0, 0, 255}, "the mask's corner shows the scene", 0);
 }
 
+void layerReplays(GpuFixture &gpu) {
+  const gpu2d::RenderTarget layer{gpu.device(), GpuFixture::size, GpuFixture::size};
+  const Colour blue{0, 0, 255, 255};
+  const Colour halfRed{255, 0, 0, 128};
+  const auto first = gpu.draw([&](Canvas &canvas) {
+    canvas.fillRect(Rect{0.0f, 0.0f, 64.0f, 64.0f}, blue);
+    canvas.pushTransform(Transform::translate(Point{8.0f, 0.0f}));
+    canvas.drawLayer(layer.surface(), [&canvas, halfRed] {
+      canvas.fillRect(Rect{0.0f, 0.0f, 16.0f, 16.0f}, halfRed);
+    });
+    canvas.popTransform();
+    canvas.cover(layer.view());
+    canvas.fillRect(Rect{40.0f, 40.0f, 8.0f, 8.0f}, red);
+  });
+  const Pixel over = gpu2d::test::at(first, 12, 8);
+  expect(over.r > 120 && over.r < 136 && over.b > 120 && over.b < 136 && over.a == 255,
+         "the layer's half red lies over the blue under it");
+  expectPixel(first, 4, 8, Pixel{0, 0, 255, 255}, "the layer took the transform", 0);
+  expectPixel(first, 44, 44, opaqueRed, "draws after the layer reach the target", 0);
+  const auto second = gpu.draw([&](Canvas &canvas) {
+    canvas.fillRect(Rect{0.0f, 0.0f, 64.0f, 64.0f}, blue);
+    canvas.cover(layer.view());
+  });
+  expectPixel(second, 12, 8, over, "a later frame replays the layer as drawn", 1);
+}
+
+void layerRedrawsWhenAsked(GpuFixture &gpu) {
+  gpu2d::Layer layer;
+  int drawn = 0;
+  Colour colour = red;
+  const auto paint = [&drawn, &colour](Canvas &canvas) {
+    ++drawn;
+    canvas.fillRect(Rect{0.0f, 0.0f, 16.0f, 16.0f}, colour);
+  };
+  static_cast<void>(gpu.draw([&](Canvas &canvas) {
+    canvas.layer(layer, false, [&] {
+      paint(canvas);
+    });
+  }));
+  const auto kept = gpu.draw([&](Canvas &canvas) {
+    canvas.layer(layer, false, [&] {
+      paint(canvas);
+    });
+  });
+  expect(drawn == 1, "an unchanged layer is drawn once");
+  expectPixel(kept, 8, 8, opaqueRed, "and replayed", 0);
+  colour = Colour{0, 255, 0, 255};
+  const auto changed = gpu.draw([&](Canvas &canvas) {
+    canvas.layer(layer, true, [&] {
+      paint(canvas);
+    });
+  });
+  expect(drawn == 2, "a changed layer is drawn again");
+  expectPixel(changed, 8, 8, Pixel{0, 255, 0, 255}, "with what changed", 0);
+  const auto moved = gpu.draw([&](Canvas &canvas) {
+    canvas.pushTransform(Transform::translate(Point{20.0f, 0.0f}));
+    canvas.layer(layer, false, [&] {
+      paint(canvas);
+    });
+    canvas.popTransform();
+  });
+  expect(drawn == 3, "a moved layer is drawn again");
+  expectPixel(moved, 28, 8, Pixel{0, 255, 0, 255}, "where it moved to", 0);
+}
+
 } // namespace
 
 void upscaledKeepsItsEdge(GpuFixture &gpu) {
@@ -201,6 +266,8 @@ int main() {
   textureTint(gpu);
   renderTargetReadBack(gpu);
   blurSpreads(gpu);
+  layerReplays(gpu);
+  layerRedrawsWhenAsked(gpu);
   upscaledKeepsItsEdge(gpu);
   std::printf("canvas: all checks passed\n");
   return 0;

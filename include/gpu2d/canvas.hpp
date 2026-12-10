@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -61,6 +62,17 @@ struct Ring {
   float endDegrees{};
 };
 
+/// Draws that change rarely, kept in a target the screen's size and replayed each frame
+/// (`Canvas::layer`).
+class Layer {
+private:
+  friend class Canvas;
+  std::optional<RenderTarget> target_;
+  float scale_{};
+  Point offset_{};
+  SDL_Rect clip_{};
+};
+
 class Canvas {
 public:
   /// Builds the pipelines; throws GpuError.
@@ -101,6 +113,16 @@ public:
   /// The backdrop blur (two passes). `backdrop.scene` must be finished: drawn in an earlier pass
   /// than the current one.
   void blurBehind(const Backdrop &backdrop);
+  /// Runs `paint`'s draws into `layer`, cleared to transparent, in a pass encoded before the
+  /// current one, under the current transform and clip; the current pass takes the draws after.
+  /// A layer the current target's size, drawn back with `cover`, replays those draws.
+  void drawLayer(const Surface &layer, const std::function<void()> &paint);
+  /// The whole of `texture` (premultiplied) over the whole current target, past the transform and
+  /// the clip.
+  void cover(const TextureView &texture);
+  /// Covers the current target with `layer`, first drawing `paint` into it (`drawLayer`) when
+  /// `changed`, or when the target's size, the transform or the clip differ from its last draw.
+  void layer(Layer &layer, bool changed, const std::function<void()> &paint);
 
   /// Encodes the frame into `commands` and starts the next. The caller submits `commands`.
   void submit(SDL_GPUCommandBuffer *commands);

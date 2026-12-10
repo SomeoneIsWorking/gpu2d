@@ -78,8 +78,8 @@ Transform Transform::scaleAbout(Point centre, float scale) noexcept {
 }
 
 Canvas::Canvas(SDL_GPUDevice &device)
-    : device_{&device}, shapePipeline_{device}, meshPipeline_{device}, blurPipeline_{device}, upscalePipeline_{device},
-      shapeBuffer_{device, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ},
+    : device_{&device}, shapePipeline_{device}, meshPipeline_{device}, blurPipeline_{device},
+      upscalePipeline_{device}, shapeBuffer_{device, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ},
       vertexBuffer_{device, SDL_GPU_BUFFERUSAGE_VERTEX},
       indexBuffer_{device, SDL_GPU_BUFFERUSAGE_INDEX},
       nearest_{makeSampler(device, SDL_GPU_FILTER_NEAREST, SDL_GPU_SAMPLERMIPMAPMODE_NEAREST)},
@@ -314,6 +314,58 @@ void Canvas::image(const TextureView &texture, const Rect &source, const Rect &d
   mesh(texture, vertices, order);
 }
 
+void Canvas::drawLayer(const Surface &layer, const std::function<void()> &paint) {
+  if (layer.texture == current().target.texture) {
+    throw std::logic_error{"a layer cannot be the target it is drawn over"};
+  }
+  const std::size_t resume = currentPass_ + 1;
+  passes_.insert(passes_.begin() + static_cast<std::ptrdiff_t>(currentPass_),
+                 Pass{layer, Colour{.r = 0, .g = 0, .b = 0, .a = 0}, {}});
+  try {
+    paint();
+  } catch (...) {
+    currentPass_ = resume;
+    throw;
+  }
+  currentPass_ = resume;
+}
+
+void Canvas::cover(const TextureView &texture) {
+  const Pass &pass = current();
+  std::vector<Transform> transforms;
+  std::vector<SDL_Rect> clips;
+  transforms.swap(transforms_);
+  clips.swap(clips_);
+  const Rect whole{0.0f, 0.0f, static_cast<float>(pass.target.width),
+                   static_cast<float>(pass.target.height)};
+  image(texture,
+        Rect{0.0f, 0.0f, static_cast<float>(texture.width), static_cast<float>(texture.height)},
+        whole, Colour{.r = 255, .g = 255, .b = 255, .a = 255});
+  transforms.swap(transforms_);
+  clips.swap(clips_);
+}
+
+void Canvas::layer(Layer &layer, bool changed, const std::function<void()> &paint) {
+  const Pass &pass = current();
+  const Transform now = transform();
+  const SDL_Rect clip =
+      clips_.empty() ? SDL_Rect{0, 0, pass.target.width, pass.target.height} : clips_.back();
+  const bool sized = layer.target_ && layer.target_->width() == pass.target.width &&
+                     layer.target_->height() == pass.target.height;
+  const bool placed = now.scale == layer.scale_ && now.offset.x == layer.offset_.x &&
+                      now.offset.y == layer.offset_.y && sameScissor(clip, layer.clip_);
+  if (!sized) {
+    layer.target_.emplace(*device_, pass.target.width, pass.target.height);
+  }
+  if (changed || !sized || !placed) {
+    drawLayer(layer.target_->surface(), paint);
+    layer.scale_ = now.scale;
+    layer.offset_ = now.offset;
+    layer.clip_ = clip;
+  }
+  cover(layer.target_->view(Filter::Nearest));
+}
+
 RenderTarget &Canvas::strip(int width, int height) {
   if (stripsUsed_ == strips_.size()) {
     strips_.push_back(nullptr);
@@ -334,11 +386,11 @@ void Canvas::upscaled(const TextureView &texture, const Rect &destination) {
   const auto slot = static_cast<std::uint32_t>(upscales_.size());
   upscales_.push_back(UpscaleDraw{
       .source = texture,
-      .placement = BlurPlacement{.destination = {placed.x, placed.y, placed.width, placed.height},
-                                 .source = {0.0f, 0.0f, 1.0f, 1.0f},
-                                 .targetSize = {static_cast<float>(target.width),
-                                                static_cast<float>(target.height)},
-                                 .padding = {}}});
+      .placement = BlurPlacement{
+          .destination = {placed.x, placed.y, placed.width, placed.height},
+          .source = {0.0f, 0.0f, 1.0f, 1.0f},
+          .targetSize = {static_cast<float>(target.width), static_cast<float>(target.height)},
+          .padding = {}}});
   extend(BatchKind::Upscale, texture, slot, 1);
 }
 
