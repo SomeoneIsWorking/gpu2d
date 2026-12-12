@@ -781,7 +781,6 @@ void Slider::begin() {
   }
   adjusting_ = true;
   state_->adjusting = id();
-  state_->adjustingFrom = level_;
 }
 
 void Slider::end() {
@@ -804,10 +803,10 @@ bool Slider::act(Action action, ActContext &context) {
     }
     return true;
   case Action::Back:
+    // Back ends adjusting as A does, keeping the level: on a pad B is how a player leaves it.
     if (!adjusting_) {
       return false;
     }
-    set(state_ != nullptr ? state_->adjustingFrom : level_, context);
     end();
     context.sound(Sound::Back);
     return true;
@@ -864,7 +863,7 @@ void Slider::setAt(Point at, ActContext &context) {
 std::vector<Hint> Slider::hints() const {
   if (adjusting_) {
     return {Hint{{Action::Left, Action::Right}, "Adjust"}, Hint{{Action::Accept}, "Done"},
-            Hint{{Action::Back}, "Cancel"}};
+            Hint{{Action::Back}, "Done"}};
   }
   std::vector<Hint> hints{Hint{{Action::Accept}, "Adjust"}};
   addExtraHints(hints);

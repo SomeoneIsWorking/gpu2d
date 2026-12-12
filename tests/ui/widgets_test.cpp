@@ -267,7 +267,7 @@ void sliderAdjustsOnlyWhileHeld() {
     return slider != nullptr && slider->adjusting();
   };
   expect(adjusting(), "A starts adjusting it");
-  expect(f.rig.navigator.hints().back().label == "Cancel", "while held, Back is its Cancel");
+  expect(f.rig.navigator.hints().back().label == "Done", "while held, A and Back are Done");
   f.rig.navigator.act(Action::Right);
   expect(f.board->level == 55, "Right then steps by the slider's step");
   for (int i = 0; i < 20; ++i) {
@@ -277,13 +277,13 @@ void sliderAdjustsOnlyWhileHeld() {
   expect(f.rig.navigator.focused() == "slider", "Left at the end does not leave it");
   f.rig.navigator.act(Action::Back);
   f.rig.frame();
-  expect(f.board->level == 50 && f.rig.navigator.top() == f.board && !adjusting(),
-         "Back puts back the level adjusting began with and closes nothing");
+  expect(f.board->level == 0 && f.rig.navigator.top() == f.board && !adjusting(),
+         "Back keeps the level, ends adjusting and closes nothing");
   f.rig.navigator.act(Action::Accept);
   f.rig.navigator.act(Action::Right);
   f.rig.navigator.act(Action::Accept);
   f.rig.frame();
-  expect(f.board->level == 55 && !adjusting(), "A keeps the level and ends adjusting");
+  expect(f.board->level == 5 && !adjusting(), "A keeps the level and ends adjusting");
   f.rig.navigator.act(Action::Accept);
   f.rig.navigator.act(Action::Down);
   f.rig.frame();
@@ -304,11 +304,11 @@ void sliderTakesPresses() {
   f.rig.navigator.act(Action::Left);
   expect(f.board->level == 95, "and holds it for Left and Right");
   f.rig.navigator.act(Action::Back);
-  expect(f.board->level == 50, "Back puts back the level from before the press");
+  expect(f.board->level == 95, "Back keeps the level the press and Left set");
   f.rig.navigator.pointer(ui::PointerEvent{ui::PointerKind::Press,
                                            Point{row.x + 8.0f, row.y + row.height * 0.5f}, 0.0f});
   f.rig.navigator.act(Action::Right);
-  expect(f.board->level == 55, "a press on the row beside the track holds it too");
+  expect(f.board->level == 100, "a press on the row beside the track holds it too");
 }
 
 void buttonAndHintBarPress() {

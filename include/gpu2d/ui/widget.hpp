@@ -80,8 +80,6 @@ public:
   std::size_t caret{};
   /// The id of the slider being adjusted, which then takes Left and Right; empty for none.
   std::string adjusting;
-  /// Its level when adjusting began, which Back puts back.
-  int adjustingFrom{};
   /// Wheel notches short of a whole one, held for the focused widget; a trackpad sends fractions.
   float wheelCarry{};
 
