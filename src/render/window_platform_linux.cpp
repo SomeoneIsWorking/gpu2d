@@ -5,6 +5,7 @@
 #include <string>
 
 #include <SDL3/SDL_hints.h>
+#include <SDL3/SDL_stdinc.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 
@@ -32,6 +33,11 @@ std::optional<std::string> argbVisual() {
   return std::to_string(visual.visualid);
 }
 
+bool onWayland() {
+  const char *driver = SDL_GetCurrentVideoDriver();
+  return driver != nullptr && SDL_strcmp(driver, "wayland") == 0;
+}
+
 } // namespace
 
 bool prepareWindow() {
@@ -44,8 +50,16 @@ bool prepareWindow() {
   return false;
 }
 
-bool finishWindow(SDL_Window * /*window*/) {
-  return false;
+SDL_WindowFlags windowFlags() {
+  return onWayland() ? SDL_WINDOW_TRANSPARENT : 0;
+}
+
+bool finishWindow(SDL_Window *window, bool prepared) {
+  // A Wayland window keeps the flag only when SDL GPU took it (see GpuWindow).
+  if (onWayland()) {
+    return (SDL_GetWindowFlags(window) & SDL_WINDOW_TRANSPARENT) != 0;
+  }
+  return prepared;
 }
 
 } // namespace gpu2d::window_platform

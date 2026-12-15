@@ -144,6 +144,13 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
       add_test(NAME window_x11 COMMAND gpu2d_window_x11_test)
       set_tests_properties(window_x11 PROPERTIES LABELS gpu)
     endif()
+    if(UNIX AND NOT APPLE AND NOT ANDROID)
+      add_executable(gpu2d_window_wayland_test tests/window_wayland_test.cpp)
+      target_link_libraries(gpu2d_window_wayland_test PRIVATE gpu2d::render)
+      target_compile_options(gpu2d_window_wayland_test PRIVATE -Wall -Wextra -Wpedantic)
+      add_test(NAME window_wayland COMMAND gpu2d_window_wayland_test)
+      set_tests_properties(window_wayland PROPERTIES LABELS gpu SKIP_RETURN_CODE 77)
+    endif()
 
     # The toolkit through its public headers with a fake face: no GPU.
     foreach(name layout navigator widgets cell_grid tab_dock)

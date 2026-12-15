@@ -12,8 +12,13 @@ bool prepareWindow() {
   return false;
 }
 
-// SDL GPU refuses SDL_WINDOW_TRANSPARENT, so the claimed window and its Metal layer are changed.
-bool finishWindow(SDL_Window *window) {
+SDL_WindowFlags windowFlags() {
+  return 0;
+}
+
+// SDL GPU refuses SDL_WINDOW_TRANSPARENT on Metal, so the claimed window and its Metal layer are
+// changed.
+bool finishWindow(SDL_Window *window, bool /*prepared*/) {
   auto *cocoa = (__bridge NSWindow *)SDL_GetPointerProperty(
       SDL_GetWindowProperties(window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
   if (cocoa == nil) {

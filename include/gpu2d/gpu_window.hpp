@@ -57,8 +57,9 @@ public:
   [[nodiscard]] std::string deviceName() const;
   /// SDL's GPU driver: "metal" on Apple systems, "vulkan" elsewhere.
   [[nodiscard]] std::string driver() const;
-  /// Whether the window's alpha reaches the compositor: X11 with a 32-bit visual, or Apple systems;
-  /// false where it is opaque, or on Android, where the Activity sets the surface's format.
+  /// Whether the window's alpha reaches the compositor: X11 with a 32-bit visual, Wayland where
+  /// SDL's GPU API took a transparent window, or Apple systems; false where it is opaque, or on
+  /// Android, where the Activity sets the surface's format.
   [[nodiscard]] bool translucent() const noexcept {
     return translucent_;
   }

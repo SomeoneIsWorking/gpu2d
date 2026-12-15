@@ -77,6 +77,30 @@ SDL_GPUPresentMode choosePresentMode(SDL_GPUDevice *device, SDL_Window *window, 
   return SDL_GPU_PRESENTMODE_VSYNC;
 }
 
+/// The window `options` describe, with `flags`.
+SDL_Window *openWindow(const WindowOptions &options, SDL_WindowFlags flags) {
+  // Full pixels on a high-density screen (Retina, a scaled Wayland output), not a back buffer the
+  // size of the window in points that the system then stretches. `pixelSize` is what is drawn.
+  flags |= SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+  if (options.hidden) {
+    flags |= SDL_WINDOW_HIDDEN;
+  }
+  const SDL_PropertiesID properties = SDL_CreateProperties();
+  SDL_SetStringProperty(properties, SDL_PROP_WINDOW_CREATE_TITLE_STRING, options.title.c_str());
+  SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, options.width);
+  SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, options.height);
+  SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
+                        static_cast<Sint64>(flags));
+  SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_WAYLAND_SURFACE_ROLE_CUSTOM_BOOLEAN,
+                         options.customRole);
+  SDL_Window *window = SDL_CreateWindowWithProperties(properties);
+  SDL_DestroyProperties(properties);
+  if (window == nullptr) {
+    throw GpuError{"cannot open a window"};
+  }
+  return window;
+}
+
 } // namespace
 
 GpuWindow::GpuWindow(const WindowOptions &options) {
@@ -89,25 +113,8 @@ GpuWindow::GpuWindow(const WindowOptions &options) {
       throw GpuError{"cannot start SDL video"};
     }
     videoUp_ = true;
-    // Full pixels on a high-density screen (Retina, a scaled Wayland output), not a back buffer the
-    // size of the window in points that the system then stretches. `pixelSize` is what is drawn.
-    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    if (options.hidden) {
-      flags |= SDL_WINDOW_HIDDEN;
-    }
-    const SDL_PropertiesID properties = SDL_CreateProperties();
-    SDL_SetStringProperty(properties, SDL_PROP_WINDOW_CREATE_TITLE_STRING, options.title.c_str());
-    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, options.width);
-    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, options.height);
-    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
-                          static_cast<Sint64>(flags));
-    SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_WAYLAND_SURFACE_ROLE_CUSTOM_BOOLEAN,
-                           options.customRole);
-    window_ = SDL_CreateWindowWithProperties(properties);
-    SDL_DestroyProperties(properties);
-    if (window_ == nullptr) {
-      throw GpuError{"cannot open a window"};
-    }
+    const SDL_WindowFlags platformFlags = window_platform::windowFlags();
+    window_ = openWindow(options, platformFlags);
     device_ = openDevice(true);
     importsDmabuf_ = device_ != nullptr;
     if (device_ == nullptr) {
@@ -116,11 +123,19 @@ GpuWindow::GpuWindow(const WindowOptions &options) {
     if (device_ == nullptr) {
       throw GpuError{std::string{"cannot open a "} + gpuDriver + " GPU device"};
     }
-    if (!SDL_ClaimWindowForGPUDevice(device_, window_)) {
+    bool claimedNow = SDL_ClaimWindowForGPUDevice(device_, window_);
+    if (!claimedNow && (platformFlags & SDL_WINDOW_TRANSPARENT) != 0) {
+      // An SDL without transparent GPU windows refuses the claim; the window is opened opaque.
+      SDL_DestroyWindow(window_);
+      window_ = nullptr;
+      window_ = openWindow(options, platformFlags & ~SDL_WINDOW_TRANSPARENT);
+      claimedNow = SDL_ClaimWindowForGPUDevice(device_, window_);
+    }
+    if (!claimedNow) {
       throw GpuError{"cannot draw into the window"};
     }
     claimed_ = true;
-    translucent_ = window_platform::finishWindow(window_) || translucent_;
+    translucent_ = window_platform::finishWindow(window_, translucent_);
     presentMode_ = choosePresentMode(device_, window_, options.hidden);
     if (!SDL_SetGPUSwapchainParameters(device_, window_, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
                                        presentMode_)) {

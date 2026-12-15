@@ -7,8 +7,12 @@ bool prepareWindow() {
   return false;
 }
 
-bool finishWindow(SDL_Window * /*window*/) {
-  return false;
+SDL_WindowFlags windowFlags() {
+  return 0;
+}
+
+bool finishWindow(SDL_Window * /*window*/, bool prepared) {
+  return prepared;
 }
 
 } // namespace gpu2d::window_platform
