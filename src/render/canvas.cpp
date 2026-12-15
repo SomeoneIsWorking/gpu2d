@@ -362,7 +362,8 @@ void Canvas::layer(Layer &layer, bool changed, const std::function<void()> &pain
 void Canvas::layer(Layer &layer, const Rect &area, bool changed,
                    const std::function<void()> &paint) {
   const Pass &pass = current();
-  keep(layer, around(transform().apply(area), SDL_Rect{0, 0, pass.target.width, pass.target.height}),
+  keep(layer,
+       around(transform().apply(area), SDL_Rect{0, 0, pass.target.width, pass.target.height}),
        changed, paint);
 }
 
@@ -372,8 +373,8 @@ void Canvas::keep(Layer &layer, const SDL_Rect &region, bool changed,
     return;
   }
   const Transform now = transform();
-  const bool sized = layer.target_ && layer.target_->width() == region.w &&
-                     layer.target_->height() == region.h;
+  const bool sized =
+      layer.target_ && layer.target_->width() == region.w && layer.target_->height() == region.h;
   const bool placed = now.scale == layer.scale_ && now.offset.x == layer.offset_.x &&
                       now.offset.y == layer.offset_.y && region.x == layer.origin_.x &&
                       region.y == layer.origin_.y;
@@ -422,21 +423,62 @@ RenderTarget &Canvas::strip(int width, int height) {
   return *slot;
 }
 
-void Canvas::upscaled(const TextureView &texture, const Rect &destination) {
+void Canvas::upscaled(const TextureView &texture, const Rect &destination,
+                      std::optional<float> sharpenStops) {
   if (texture.texture == nullptr || texture.width <= 0 || texture.height <= 0) {
     return;
   }
   const Rect placed = transform().apply(destination);
   const Surface &target = current().target;
-  const auto slot = static_cast<std::uint32_t>(upscales_.size());
+  const BlurPlacement onTarget{
+      .destination = {placed.x, placed.y, placed.width, placed.height},
+      .source = {0.0f, 0.0f, 1.0f, 1.0f},
+      .targetSize = {static_cast<float>(target.width), static_cast<float>(target.height)},
+      .padding = {}};
+  if (!sharpenStops) {
+    const auto slot = static_cast<std::uint32_t>(upscales_.size());
+    upscales_.push_back(UpscaleDraw{.source = texture, .placement = onTarget, .sharpening = {}});
+    extend(BatchKind::Upscale, texture, slot, 1);
+    return;
+  }
+  const auto width = static_cast<int>(std::ceil(placed.width));
+  const auto height = static_cast<int>(std::ceil(placed.height));
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+  RenderTarget &stripTarget = strip(width, height);
+  const auto stripWidth = static_cast<float>(width);
+  const auto stripHeight = static_cast<float>(height);
+  // The upscale runs before the current pass, into a strip the destination's size.
+  const auto upscaleSlot = static_cast<std::uint32_t>(upscales_.size());
+  upscales_.push_back(
+      UpscaleDraw{.source = texture,
+                  .placement = BlurPlacement{.destination = {0.0f, 0.0f, stripWidth, stripHeight},
+                                             .source = {0.0f, 0.0f, 1.0f, 1.0f},
+                                             .targetSize = {stripWidth, stripHeight},
+                                             .padding = {}},
+                  .sharpening = {}});
+  passes_.insert(passes_.begin() + static_cast<std::ptrdiff_t>(currentPass_),
+                 Pass{stripTarget.surface(),
+                      std::nullopt,
+                      {Batch{.kind = BatchKind::Upscale,
+                             .blend = BlendMode::Replace,
+                             .scissor = SDL_Rect{0, 0, width, height},
+                             .texture = texture,
+                             .first = upscaleSlot,
+                             .count = 1}}});
+  ++currentPass_;
+  const TextureView upscaled = stripTarget.view(Filter::Nearest);
+  const auto sharpenSlot = static_cast<std::uint32_t>(upscales_.size());
   upscales_.push_back(UpscaleDraw{
-      .source = texture,
-      .placement = BlurPlacement{
-          .destination = {placed.x, placed.y, placed.width, placed.height},
-          .source = {0.0f, 0.0f, 1.0f, 1.0f},
-          .targetSize = {static_cast<float>(target.width), static_cast<float>(target.height)},
-          .padding = {}}});
-  extend(BatchKind::Upscale, texture, slot, 1);
+      .source = upscaled,
+      .placement = BlurPlacement{.destination = {placed.x, placed.y, stripWidth, stripHeight},
+                                 .source = {0.0f, 0.0f, 1.0f, 1.0f},
+                                 .targetSize = {onTarget.targetSize[0], onTarget.targetSize[1]},
+                                 .padding = {}},
+      .sharpening =
+          Sharpening{.amount = std::exp2(-std::max(*sharpenStops, 0.0f)), .padding = {}}});
+  extend(BatchKind::Sharpen, upscaled, sharpenSlot, 1);
 }
 
 void Canvas::blurBehind(const Backdrop &backdrop) {
@@ -614,13 +656,20 @@ void Canvas::encode(SDL_GPUCommandBuffer *commands, const Pass &pass) {
       SDL_DrawGPUPrimitives(render, 4, 1, 0, 0);
       break;
     }
-    case BatchKind::Upscale: {
+    case BatchKind::Upscale:
+    case BatchKind::Sharpen: {
       const UpscaleDraw &upscale = upscales_[batch.first];
-      SDL_BindGPUGraphicsPipeline(render, upscalePipeline_.get(format));
+      const bool sharpen = batch.kind == BatchKind::Sharpen;
+      SDL_BindGPUGraphicsPipeline(render, sharpen ? upscalePipeline_.sharpen(format)
+                                                  : upscalePipeline_.get(format));
       const SDL_GPUTextureSamplerBinding binding{.texture = upscale.source.texture,
                                                  .sampler = nearest_.get()};
       SDL_BindGPUFragmentSamplers(render, 0, &binding, 1);
       SDL_PushGPUVertexUniformData(commands, 0, &upscale.placement, sizeof(upscale.placement));
+      if (sharpen) {
+        SDL_PushGPUFragmentUniformData(commands, 0, &upscale.sharpening,
+                                       sizeof(upscale.sharpening));
+      }
       SDL_DrawGPUPrimitives(render, 4, 1, 0, 0);
       break;
     }

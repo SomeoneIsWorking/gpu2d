@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 
 #include "gpu_fixture.hpp"
 #include "gpu2d/texture.hpp"
@@ -283,12 +284,38 @@ void upscaledKeepsItsEdge(GpuFixture &gpu) {
   }
   const gpu2d::Texture texture{gpu.device(), halves, 4, 4, gpu2d::Filter::Nearest};
   const auto frame = gpu.draw([&texture](Canvas &canvas) {
-    canvas.upscaled(texture.view(), Rect{0.0f, 0.0f, 64.0f, 64.0f});
+    canvas.upscaled(texture.view(), Rect{0.0f, 0.0f, 64.0f, 64.0f}, std::nullopt);
   });
   expectPixel(frame, 4, 32, Pixel{0, 0, 0, 255}, "the dark side stays dark");
   expectPixel(frame, 60, 32, Pixel{255, 255, 255, 255}, "the light side stays light");
   expectPixel(frame, 22, 32, Pixel{0, 0, 0, 255}, "the edge does not ring below black");
   expectPixel(frame, 42, 32, Pixel{255, 255, 255, 255}, "nor above white");
+}
+
+void sharpenedUpscaleLiftsItsPeak(GpuFixture &gpu) {
+  // A light texel on grey, enlarged by half.
+  std::array<std::uint8_t, 64> dot{};
+  for (std::size_t texel = 0; texel < 16; ++texel) {
+    const std::uint8_t level = texel == 5 ? 192 : 64;
+    dot[texel * 4] = level;
+    dot[texel * 4 + 1] = level;
+    dot[texel * 4 + 2] = level;
+    dot[texel * 4 + 3] = 255;
+  }
+  const gpu2d::Texture texture{gpu.device(), dot, 4, 4, gpu2d::Filter::Nearest};
+  const auto upscale = [&gpu, &texture](std::optional<float> stops) {
+    return gpu.draw([&texture, stops](Canvas &canvas) {
+      canvas.upscaled(texture.view(), Rect{0.0f, 0.0f, 6.0f, 6.0f}, stops);
+    });
+  };
+  const auto plain = upscale(std::nullopt);
+  const auto soft = upscale(2.0f);
+  const auto sharp = upscale(0.0f);
+  const int peak = gpu2d::test::at(plain, 2, 2).r;
+  expect(gpu2d::test::at(soft, 2, 2).r > peak, "sharpening lifts the dot's peak");
+  expect(gpu2d::test::at(sharp, 2, 2).r > gpu2d::test::at(soft, 2, 2).r,
+         "0 stops sharpens more than 2");
+  expectPixel(sharp, 5, 5, gpu2d::test::at(plain, 5, 5), "flat grey stays as it was", 1);
 }
 
 int main() {
@@ -307,6 +334,7 @@ int main() {
   layerRedrawsWhenAsked(gpu);
   layerKeepsItsArea(gpu);
   upscaledKeepsItsEdge(gpu);
+  sharpenedUpscaleLiftsItsPeak(gpu);
   std::printf("canvas: all checks passed\n");
   return 0;
 }

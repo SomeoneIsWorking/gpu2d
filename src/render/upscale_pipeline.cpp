@@ -16,13 +16,23 @@ constexpr std::string_view vertexMsl{
 #endif
 };
 
-constexpr std::uint32_t fragmentCode[] = {
+constexpr std::uint32_t upscaleCode[] = {
 #include "upscale.frag.inc"
 };
 
-constexpr std::string_view fragmentMsl{
+constexpr std::string_view upscaleMsl{
 #ifdef GPU2D_SHADER_MSL
 #include "upscale.frag.msl.inc"
+#endif
+};
+
+constexpr std::uint32_t sharpenCode[] = {
+#include "sharpen.frag.inc"
+};
+
+constexpr std::string_view sharpenMsl{
+#ifdef GPU2D_SHADER_MSL
+#include "sharpen.frag.msl.inc"
 #endif
 };
 
@@ -31,18 +41,23 @@ constexpr ShaderStage vertexStage{.spirv = vertexCode,
                                   .stage = SDL_GPU_SHADERSTAGE_VERTEX,
                                   .uniformBuffers = 1};
 
-constexpr ShaderStage fragmentStage{.spirv = fragmentCode,
-                                    .msl = fragmentMsl,
-                                    .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
-                                    .samplers = 1};
+constexpr ShaderStage upscaleStage{
+    .spirv = upscaleCode, .msl = upscaleMsl, .stage = SDL_GPU_SHADERSTAGE_FRAGMENT, .samplers = 1};
+
+constexpr ShaderStage sharpenStage{.spirv = sharpenCode,
+                                   .msl = sharpenMsl,
+                                   .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
+                                   .samplers = 1,
+                                   .uniformBuffers = 1};
+
+constexpr VertexInput quad{
+    .primitive = SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP, .buffers = {}, .attributes = {}};
 
 } // namespace
 
 UpscalePipeline::UpscalePipeline(SDL_GPUDevice &device)
-    : pipelines_{device, vertexStage, fragmentStage,
-                 VertexInput{.primitive = SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP,
-                             .buffers = {},
-                             .attributes = {}}} {
+    : upscale_{device, vertexStage, upscaleStage, quad},
+      sharpen_{device, vertexStage, sharpenStage, quad} {
 }
 
 } // namespace gpu2d

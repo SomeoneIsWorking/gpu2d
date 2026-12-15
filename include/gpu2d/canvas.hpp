@@ -108,8 +108,11 @@ public:
             std::span<const std::uint32_t> indices);
   /// The `source` pixels of `texture` stretched over `destination`, multiplied by `tint`.
   void image(const TextureView &texture, const Rect &source, const Rect &destination, Colour tint);
-  /// The whole of `texture` over `destination` through FSR 1's upscale, opaque.
-  void upscaled(const TextureView &texture, const Rect &destination);
+  /// The whole of `texture` over `destination` through FSR 1's upscale, opaque; with
+  /// `sharpenStops`, then FSR 1's sharpening that many stops below its strongest (0 strongest, 2
+  /// soft), in a pass of its own.
+  void upscaled(const TextureView &texture, const Rect &destination,
+                std::optional<float> sharpenStops);
   /// The backdrop blur (two passes). `backdrop.scene` must be finished: drawn in an earlier pass
   /// than the current one.
   void blurBehind(const Backdrop &backdrop);
@@ -132,10 +135,16 @@ public:
 
 private:
   /// `layer`'s work over `region`, in the current target's pixels.
-  void keep(Layer &layer, const SDL_Rect &region, bool changed,
-            const std::function<void()> &paint);
+  void keep(Layer &layer, const SDL_Rect &region, bool changed, const std::function<void()> &paint);
 
-  enum class BatchKind : std::uint8_t { Shapes, Mesh, BlurHorizontal, BlurVertical, Upscale };
+  enum class BatchKind : std::uint8_t {
+    Shapes,
+    Mesh,
+    BlurHorizontal,
+    BlurVertical,
+    Upscale,
+    Sharpen
+  };
 
   /// A run of draws with one state. `first` and `count` are shape instances, mesh indices or
   /// a blur's slot.
@@ -164,6 +173,7 @@ private:
   struct UpscaleDraw {
     TextureView source;
     BlurPlacement placement;
+    Sharpening sharpening;
   };
 
   [[nodiscard]] Pass &current();
@@ -207,7 +217,7 @@ private:
   std::vector<std::uint32_t> indices_;
   std::vector<BlurDraw> blurs_;
   std::vector<UpscaleDraw> upscales_;
-  /// The blur's intermediate strips, reused frame to frame.
+  /// The blur's and the sharpened upscale's intermediate strips, reused frame to frame.
   std::vector<std::unique_ptr<RenderTarget>> strips_;
   std::size_t stripsUsed_{};
 };

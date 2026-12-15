@@ -72,7 +72,7 @@ gpu2d_compile_shaders(gpu2d_render
   src/shaders/shape.vert src/shaders/shape.frag
   src/shaders/mesh.vert src/shaders/mesh.frag
   src/shaders/blur.vert src/shaders/blur_horizontal.frag src/shaders/blur_vertical.frag
-  src/shaders/upscale.frag
+  src/shaders/upscale.frag src/shaders/sharpen.frag
   src/shaders/ycbcr.vert src/shaders/ycbcr.frag)
 target_include_directories(gpu2d_render PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(gpu2d_render
