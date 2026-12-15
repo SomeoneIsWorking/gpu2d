@@ -25,6 +25,9 @@ struct WindowOptions {
   /// SDL's video drivers to try, in order (`SDL_HINT_VIDEO_DRIVER`, "wayland,x11"); empty for
   /// SDL's own order.
   std::string videoDrivers{};
+  /// On Wayland the program gives the window's surface its role itself (an input method's panel,
+  /// a layer shell surface); SDL makes no toplevel of it.
+  bool customRole{false};
 };
 
 /// A size in pixels.

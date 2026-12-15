@@ -95,7 +95,16 @@ GpuWindow::GpuWindow(const WindowOptions &options) {
     if (options.hidden) {
       flags |= SDL_WINDOW_HIDDEN;
     }
-    window_ = SDL_CreateWindow(options.title.c_str(), options.width, options.height, flags);
+    const SDL_PropertiesID properties = SDL_CreateProperties();
+    SDL_SetStringProperty(properties, SDL_PROP_WINDOW_CREATE_TITLE_STRING, options.title.c_str());
+    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, options.width);
+    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, options.height);
+    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
+                          static_cast<Sint64>(flags));
+    SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_WAYLAND_SURFACE_ROLE_CUSTOM_BOOLEAN,
+                           options.customRole);
+    window_ = SDL_CreateWindowWithProperties(properties);
+    SDL_DestroyProperties(properties);
     if (window_ == nullptr) {
       throw GpuError{"cannot open a window"};
     }
