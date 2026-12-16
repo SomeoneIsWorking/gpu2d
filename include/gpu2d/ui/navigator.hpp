@@ -107,9 +107,6 @@ public:
   [[nodiscard]] bool pagesVisible() const noexcept;
   /// Whether something is still moving.
   [[nodiscard]] bool animating() const noexcept;
-  /// Whether every open screen and chrome says what it builds from (`Screen::revision`), so
-  /// `layout` builds nothing while nothing changed.
-  [[nodiscard]] bool reports() const;
   /// Adds what `paint` and `paintChrome` would draw, as last laid out: the theme, the face and
   /// glyphs, and each drawn screen's presence, focus, ring and tree, then the chrome's. Two
   /// frames that print alike draw alike.

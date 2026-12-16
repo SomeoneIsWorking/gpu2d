@@ -664,10 +664,22 @@ public:
     }
     return model;
   }
+  [[nodiscard]] std::vector<ui::Hint> hints() const override {
+    return {ui::Hint{{Action::Back}, back}};
+  }
   int builds{0};
   std::uint64_t model{0};
   bool says{true};
+  std::string back{"Close"};
 };
+
+void aModelRevisionCountsWhatChanged() {
+  const ui::ModelRevision<std::string, std::vector<int>> seen;
+  const std::uint64_t first = seen("a", {1, 2});
+  expect(seen("a", {1, 2}) == first, "the same values keep the count");
+  expect(seen("a", {1, 3}) == first + 1, "a changed part counts once");
+  expect(seen("b", {1, 3}) == first + 2, "and so does another");
+}
 
 void aStillScreenIsBuiltOnce() {
   test::Rig rig;
@@ -680,15 +692,17 @@ void aStillScreenIsBuiltOnce() {
   rig.frame(0.1);
   rig.frame(0.1);
   expect(screen.builds == settled, "nothing changed, nothing moving: the tree is kept");
-  expect(rig.navigator.reports(), "every open screen says what it builds from");
   screen.model = 1;
   rig.frame(0.1);
   expect(screen.builds == settled + 1, "its model changing builds it again");
+  screen.back = "Resume";
+  rig.frame(0.1);
+  expect(screen.builds == settled + 2, "and so does a prompt it names changing");
   rig.navigator.act(Action::Down);
   const int moved = screen.builds;
   rig.frame(2.0);
   rig.frame(2.0);
-  expect(moved > settled + 1, "input builds it again");
+  expect(moved > settled + 2, "input builds it again");
   expect(rig.navigator.focused() == "b", "and acts on what it shows");
   const int still = screen.builds;
   rig.frame(0.1);
@@ -697,10 +711,10 @@ void aStillScreenIsBuiltOnce() {
   rig.frame(0.1);
   rig.frame(0.1);
   expect(screen.builds == still + 2, "a screen that cannot say is built every layout");
-  expect(!rig.navigator.reports(), "which the navigator says");
 }
 
 int main() {
+  aModelRevisionCountsWhatChanged();
   aStillScreenIsBuiltOnce();
   aFramePrintsAlikeUntilItWouldDrawDifferently();
   opensOnTheFirstFocusableAndMovesSpatially();

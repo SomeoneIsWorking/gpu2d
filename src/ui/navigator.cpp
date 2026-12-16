@@ -354,19 +354,6 @@ bool Navigator::animating() const noexcept {
   return !stack_.empty() && !stack_.back().screen->view().ring.settled();
 }
 
-bool Navigator::reports() const {
-  const auto says = [](const Screen &screen) {
-    return screen.revision().has_value();
-  };
-  return std::ranges::all_of(stack_,
-                             [&says](const Entry &entry) {
-                               return says(*entry.screen);
-                             }) &&
-         std::ranges::all_of(chrome_, [&says](const Chrome &chrome) {
-           return says(*chrome.screen);
-         });
-}
-
 Screen *Navigator::top() noexcept {
   return stack_.empty() ? nullptr : stack_.back().screen.get();
 }
@@ -385,7 +372,7 @@ std::vector<const Screen *> Navigator::screens() const {
 }
 
 void Navigator::addChrome(Screen &chrome) {
-  chrome_.push_back(Chrome{&chrome, nullptr});
+  chrome_.push_back(Chrome{&chrome, nullptr, std::nullopt});
 }
 
 void Navigator::paintChrome(Canvas &canvas, const Screen &chrome) {
@@ -426,6 +413,14 @@ std::optional<std::uint64_t> Navigator::builtFrom(const Screen &screen, const Re
   text_.print(out);
   prompts_.print(out);
   view.print(out);
+  // The bars are filled from the screen's hints as it is built.
+  for (const Hint &hint : screen.hints()) {
+    out.add(hint.keys.size());
+    for (const Action key : hint.keys) {
+      out.add(key);
+    }
+    out.add(std::string_view{hint.label});
+  }
   return out.value();
 }
 

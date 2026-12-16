@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -18,6 +19,24 @@
 #include "gpu2d/ui/widgets.hpp"
 
 namespace gpu2d::ui {
+
+/// A `Screen::revision` for a model that does not count its changes: the values a build reads,
+/// compared with the ones last seen, counting each difference.
+template <typename... Parts> class ModelRevision {
+public:
+  /// The count once `now` is seen; it is copied only when it differs.
+  [[nodiscard]] std::uint64_t operator()(const Parts &...now) const {
+    if (!seen_ || *seen_ != std::tie(now...)) {
+      seen_.emplace(now...);
+      ++count_;
+    }
+    return count_;
+  }
+
+private:
+  mutable std::optional<std::tuple<Parts...>> seen_;
+  mutable std::uint64_t count_{0};
+};
 
 class Screen {
 public:
@@ -135,6 +154,10 @@ public:
     return body_;
   }
   [[nodiscard]] std::unique_ptr<Widget> build(const Theme &theme) override;
+  /// Built only from what it was made with.
+  [[nodiscard]] std::optional<std::uint64_t> revision() const override {
+    return 0;
+  }
   [[nodiscard]] Rect area(const Rect &viewport, const Theme &theme) const override;
   [[nodiscard]] bool overlay() const override {
     return true;
@@ -165,6 +188,10 @@ public:
   }
 
   [[nodiscard]] std::unique_ptr<Widget> build(const Theme &theme) override;
+  /// Built only from what it was made with.
+  [[nodiscard]] std::optional<std::uint64_t> revision() const override {
+    return 0;
+  }
   [[nodiscard]] Rect area(const Rect &viewport, const Theme &theme) const override;
   [[nodiscard]] bool overlay() const override {
     return true;

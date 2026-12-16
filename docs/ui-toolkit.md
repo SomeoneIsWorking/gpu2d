@@ -27,7 +27,9 @@ Each frame the app calls `setTheme` (when its scale or palette changed), `setTim
 and arranges it once, and the navigator settles focus and scroll on it. A screen whose
 `revision` says what it builds from keeps its last tree while that, the theme, the room, the face
 and glyphs and its view state stay the same, nothing on it moves and no input or stack change came
-(each counted); `reports` says whether every open screen and chrome does. Overlays lay out above the
+(each counted); the bars' prompts are part of what it builds from. `Dialog` and `ChoiceList` are
+built only from what they were made with; `ModelRevision` gives a screen whose model does not count
+its changes a revision from the values its build reads. Overlays lay out above the
 bottom `covered` pixels a docked on-screen keyboard takes; full screens keep the whole viewport.
 `paint(canvas)` then draws from the highest screen that covers the viewport upwards, reading the same frames that hit testing and
 focus read; an app that draws its own layer between pages and overlays (a mapping editor, a
