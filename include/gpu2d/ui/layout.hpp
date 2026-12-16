@@ -127,6 +127,7 @@ public:
     return *this;
   }
   void paint(Painter &painter) const override;
+  void print(PrintContext &context) const override;
 
 private:
   bool raised_{false};
@@ -198,6 +199,7 @@ public:
   }
   /// Its content, then a bar showing how far it is scrolled.
   void paint(Painter &painter) const override;
+  void print(PrintContext &context) const override;
 
 private:
   /// The offset and the furthest it scrolls, as laid out.

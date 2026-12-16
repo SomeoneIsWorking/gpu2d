@@ -576,6 +576,48 @@ void Navigator::paintEntry(Canvas &canvas, const Entry &entry, bool top) {
   canvas.popTransform();
 }
 
+void Navigator::print(Fingerprint &out) const {
+  out.add(theme_);
+  out.add(viewport_);
+  out.add(covered_);
+  out.add(safe_);
+  out.add(touch_);
+  text_.print(out);
+  prompts_.print(out);
+  for (std::size_t i = stack_.empty() ? 0 : firstDrawn(); i < stack_.size(); ++i) {
+    printEntry(out, stack_[i], i + 1 == stack_.size());
+  }
+  for (const Entry &entry : leaving_) {
+    printEntry(out, entry, false);
+  }
+  for (const Chrome &chrome : chrome_) {
+    if (chrome.root == nullptr) {
+      continue;
+    }
+    const ViewState &view = chrome.screen->view();
+    out.add(std::string_view{view.hovered});
+    PrintContext context{out, now_, view.focused};
+    chrome.root->print(context);
+  }
+}
+
+void Navigator::printEntry(Fingerprint &out, const Entry &entry, bool top) const {
+  if (entry.root == nullptr) {
+    return;
+  }
+  out.add(entry.screen->overlay());
+  out.add(std::clamp(entry.presence.value(now_), 0.0f, 1.0f));
+  entry.screen->print(out);
+  const ViewState &view = entry.screen->view();
+  out.add(std::string_view{view.focused});
+  out.add(std::string_view{view.hovered});
+  PrintContext context{out, now_, view.focused};
+  entry.root->print(context);
+  if (top && !entry.leaving) {
+    out.add(view.ring.value());
+  }
+}
+
 std::size_t Navigator::firstDrawn() const {
   std::size_t first = stack_.empty() ? 0 : stack_.size() - 1;
   while (first > 0 && (stack_[first].screen->overlay() || stack_[first].presence.moving(now_))) {

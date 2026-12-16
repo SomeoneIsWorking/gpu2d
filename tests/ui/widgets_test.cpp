@@ -708,6 +708,8 @@ public:
   void drawOutline(Canvas & /*canvas*/, std::string_view /*text*/, Point /*topLeft*/,
                    float /*size*/, float /*outline*/, Colour /*colour*/) override {
   }
+  void print(Fingerprint & /*out*/) const override {
+  }
 
   std::string word{"1 game from Epic"};
   float width{std::nextafter(110.0f, 200.0f)};

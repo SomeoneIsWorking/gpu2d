@@ -59,6 +59,9 @@ public:
   }
   void paint(ui::Painter & /*painter*/, const Rect & /*frame*/) override {
   }
+  void print(ui::PrintContext &context) const override {
+    context.out.add(focused);
+  }
 
   std::size_t focused{0};
   std::vector<std::size_t> turned;

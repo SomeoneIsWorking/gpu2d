@@ -108,4 +108,8 @@ void CellGrid::paint(Painter &painter) const {
   cells_.paint(painter, frame_);
 }
 
+void CellGrid::print(PrintContext &context) const {
+  cells_.print(context);
+  Widget::print(context);
+}
 } // namespace gpu2d::ui

@@ -35,6 +35,15 @@ puts them. Input (`act`, `pointer`, `text`) rebuilds the top screen first, so it
 model holds now; stack changes and focus moves asked for while input is handled are applied once
 it is done, never under the widget handling it.
 
+After `layout`, `print(fingerprint)` folds what `paint` and `paintChrome` would draw into a
+`Fingerprint`: the theme, the face and glyphs (`Typesetter::print`, `Prompts::print`), and for
+each drawn screen and chrome its presence, focus, hover, ring and tree. Each widget prints its
+kind, id and frame, what it shows, then its children (`Widget::print`); one that draws from
+anything else (an image, a clock while it moves) adds it, and one that changes every frame adds
+`PrintContext::now`. Two frames that print alike draw alike, so an app leaves a frame that prints
+as the last one undrawn. A leading mark (`Item::leading`, a tab's mark) prints only that it is
+there, as a function cannot be compared.
+
 ## Invariants and rules
 
 - A widget's id is stable across rebuilds. Focus, scroll offsets and the child a group last

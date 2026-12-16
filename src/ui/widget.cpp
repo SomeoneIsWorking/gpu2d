@@ -1,6 +1,7 @@
 #include "gpu2d/ui/widget.hpp"
 
 #include <algorithm>
+#include <typeinfo>
 
 namespace gpu2d::ui {
 
@@ -46,6 +47,15 @@ bool Widget::press(Point /*at*/, ActContext &context) {
 
 void Widget::paint(Painter &painter) const {
   paintChildren(painter);
+}
+
+void Widget::print(PrintContext &context) const {
+  context.out.add(typeid(*this).hash_code());
+  context.out.add(std::string_view{id_});
+  context.out.add(frame_);
+  for (const std::unique_ptr<Widget> &child : children_) {
+    child->print(context);
+  }
 }
 
 void Widget::paintChildren(Painter &painter) const {

@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "gpu2d/canvas.hpp"
+#include "gpu2d/fingerprint.hpp"
 #include "gpu2d/geometry.hpp"
 #include "gpu2d/ui/input.hpp"
 
@@ -37,6 +38,8 @@ public:
                            Colour colour, float outline, Colour edge);
   /// The size whose line is `height` tall.
   [[nodiscard]] float sizeForLineHeight(float height);
+  /// Adds which face it draws with, so a frame differs when the face does.
+  virtual void print(Fingerprint &out) const = 0;
 };
 
 class Prompts {
@@ -57,6 +60,8 @@ public:
   [[nodiscard]] virtual bool bound(Action /*action*/, bool /*typing*/) {
     return true;
   }
+  /// Adds what the glyphs look like now (the device whose buttons they show).
+  virtual void print(Fingerprint &out) const = 0;
 };
 
 } // namespace gpu2d::ui

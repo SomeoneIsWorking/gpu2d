@@ -107,6 +107,10 @@ public:
   [[nodiscard]] bool pagesVisible() const noexcept;
   /// Whether something is still moving.
   [[nodiscard]] bool animating() const noexcept;
+  /// Adds what `paint` and `paintChrome` would draw, as last laid out: the theme, the face and
+  /// glyphs, and each drawn screen's presence, focus, ring and tree, then the chrome's. Two
+  /// frames that print alike draw alike.
+  void print(Fingerprint &out) const;
   [[nodiscard]] Screen *top() noexcept;
   [[nodiscard]] const Screen *top() const noexcept;
   /// The open screens, bottom first, the root among them.
@@ -251,6 +255,7 @@ private:
   [[nodiscard]] Point speed() const;
   void play(const std::function<void()> &sound) const;
   void paintEntry(Canvas &canvas, const Entry &entry, bool top);
+  void printEntry(Fingerprint &out, const Entry &entry, bool top) const;
   /// The lowest screen drawn: the top one, or below it while it is an overlay or still moving.
   [[nodiscard]] std::size_t firstDrawn() const;
   /// Draws the drawn screens and the leaving ones that are overlays when `overlays` is set, else

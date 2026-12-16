@@ -48,6 +48,7 @@ public:
   [[nodiscard]] Size measure(LayoutContext &context, float maxWidth) override;
   void arrange(LayoutContext &context, const Rect &frame) override;
   void paint(Painter &painter) const override;
+  void print(PrintContext &context) const override;
 
 private:
   [[nodiscard]] float sizeDp(const Theme &theme) const noexcept;
@@ -67,6 +68,7 @@ public:
   }
   [[nodiscard]] Size measure(LayoutContext &context, float maxWidth) override;
   void paint(Painter &painter) const override;
+  void print(PrintContext &context) const override;
 
 private:
   std::string text_;
@@ -88,6 +90,7 @@ public:
   bool act(Action action, ActContext &context) override;
   [[nodiscard]] std::vector<Hint> hints() const override;
   void paint(Painter &painter) const override;
+  void print(PrintContext &context) const override;
 
 protected:
   /// The pill and its outline, without the label; returns the label's ink.
@@ -170,6 +173,7 @@ public:
   bool context(Point at, ActContext &context) override;
   [[nodiscard]] std::vector<Hint> hints() const override;
   void paint(Painter &painter) const override;
+  void print(PrintContext &context) const override;
 
 private:
   /// The line as drawn: the text, or a dot per character when masked.
@@ -266,6 +270,7 @@ public:
   bool act(Action action, ActContext &context) override;
   [[nodiscard]] std::vector<Hint> hints() const override;
   void paint(Painter &painter) const override;
+  void print(PrintContext &context) const override;
 
   [[nodiscard]] const Text &text() const noexcept {
     return text_;
@@ -348,6 +353,7 @@ public:
   [[nodiscard]] bool on() const noexcept {
     return on_;
   }
+  void print(PrintContext &context) const override;
 
 protected:
   [[nodiscard]] float trailingWidth(LayoutContext &context, float width) override;
@@ -384,6 +390,7 @@ public:
   [[nodiscard]] std::size_t chosen() const noexcept {
     return chosen_;
   }
+  void print(PrintContext &context) const override;
 
 protected:
   [[nodiscard]] float trailingWidth(LayoutContext &context, float width) override;
@@ -434,6 +441,7 @@ public:
   [[nodiscard]] bool adjusting() const noexcept {
     return adjusting_;
   }
+  void print(PrintContext &context) const override;
 
 protected:
   [[nodiscard]] float trailingWidth(LayoutContext &context, float width) override;
@@ -529,6 +537,7 @@ public:
   bool act(Action action, ActContext &context) override;
   [[nodiscard]] std::vector<Hint> hints() const override;
   void paint(Painter &painter) const override;
+  void print(PrintContext &context) const override;
 
 private:
   std::function<void()> pressed_;
@@ -545,6 +554,7 @@ public:
   }
   [[nodiscard]] Size measure(LayoutContext &context, float maxWidth) override;
   void paint(Painter &painter) const override;
+  void print(PrintContext &context) const override;
 
 private:
   std::optional<float> fraction_;
@@ -574,6 +584,7 @@ public:
   }
   bool press(Point at, ActContext &context) override;
   void paint(Painter &painter) const override;
+  void print(PrintContext &context) const override;
 
   /// Lays `hints` out across the bar; with `touch` each is a button a finger presses, a stepping
   /// pair (Left and Right, the tabs) a chevron each side whose nearer one a tap does.

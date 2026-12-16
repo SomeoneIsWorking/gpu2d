@@ -1390,4 +1390,96 @@ void Toast::paint(Painter &painter, const Rect &area) const {
   painter.alpha = alpha;
 }
 
+// Printing: what each widget's paint reads, beside its frame and children.
+
+void Label::print(PrintContext &context) const {
+  context.out.add(role_);
+  context.out.add(colour_);
+  for (const std::string &line : lines_) {
+    context.out.add(std::string_view{line});
+  }
+  Widget::print(context);
+}
+
+void SectionHeading::print(PrintContext &context) const {
+  context.out.add(std::string_view{text_});
+  Widget::print(context);
+}
+
+void Button::print(PrintContext &context) const {
+  context.out.add(std::string_view{label_});
+  context.out.add(kind_);
+  Widget::print(context);
+}
+
+void TextField::print(PrintContext &context) const {
+  context.out.add(std::string_view{labelShown_});
+  context.out.add(std::string_view{lineShown_});
+  context.out.add(text_.empty());
+  context.out.add(caretShown_);
+  const bool focused = context.focused == id() && !id().empty();
+  context.out.add(focused && std::fmod(context.now, 2.0 * caretSeconds) < caretSeconds);
+  Widget::print(context);
+}
+
+void Item::print(PrintContext &context) const {
+  for (const std::string *shown : {&titleShown_, &subtitleShown_, &valueShown_, &chipShown_}) {
+    context.out.add(std::string_view{*shown});
+  }
+  context.out.add(chipBox_);
+  context.out.add(trailing_);
+  for (const bool flag :
+       {chipStrong_, opens_, marked_, button_, disabled_, static_cast<bool>(leading_)}) {
+    context.out.add(flag);
+  }
+  Widget::print(context);
+}
+
+void Toggle::print(PrintContext &context) const {
+  context.out.add(on_);
+  Item::print(context);
+}
+
+void Choice::print(PrintContext &context) const {
+  context.out.add(std::string_view{shown_});
+  Item::print(context);
+}
+
+void Slider::print(PrintContext &context) const {
+  context.out.add(level_);
+  context.out.add(range_);
+  context.out.add(std::string_view{unit_});
+  context.out.add(adjusting_);
+  Item::print(context);
+}
+
+void CardButton::print(PrintContext &context) const {
+  context.out.add(marked_);
+  Card::print(context);
+}
+
+void Progress::print(PrintContext &context) const {
+  context.out.add(fraction_);
+  // Without a measure the stretch sweeps on, so every frame differs.
+  if (!fraction_) {
+    context.out.add(context.now);
+  }
+  Widget::print(context);
+}
+
+void HintBar::print(PrintContext &context) const {
+  context.out.add(touch_);
+  for (const Placed &placed : placed_) {
+    context.out.add(std::string_view{placed.hint.label});
+    for (const Action key : placed.hint.keys) {
+      context.out.add(key);
+    }
+    for (const Rect &glyph : placed.glyphs) {
+      context.out.add(glyph);
+    }
+    context.out.add(placed.labelX);
+    context.out.add(placed.arrows);
+  }
+  Widget::print(context);
+}
 } // namespace gpu2d::ui

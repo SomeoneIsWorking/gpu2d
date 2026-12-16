@@ -416,4 +416,14 @@ void ScrollView::paint(Painter &painter) const {
   paintScrollBar(painter, track, ScrollSpan{frame_.height, offset_, limit_});
 }
 
+void Card::print(PrintContext &context) const {
+  context.out.add(raised_);
+  Widget::print(context);
+}
+
+void ScrollView::print(PrintContext &context) const {
+  context.out.add(offset_);
+  context.out.add(limit_);
+  Widget::print(context);
+}
 } // namespace gpu2d::ui

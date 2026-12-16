@@ -53,6 +53,9 @@ public:
   }
   /// Drawn over the screens below and under the tree: an overlay's scrim.
   virtual void paintBackdrop(Painter &painter, const Rect &viewport) const;
+  /// Adds what `paintBackdrop` draws beyond the screen's presence; nothing by default.
+  virtual void print(Fingerprint & /*out*/) const {
+  }
 
   /// Back that no focused widget took.
   virtual BackReply back(ActContext & /*context*/) {

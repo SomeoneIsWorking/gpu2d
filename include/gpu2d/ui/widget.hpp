@@ -1,7 +1,8 @@
 // widget — the node of a screen's tree. A screen builds its tree again whenever it may have
 // changed; each node is measured and arranged once per layout, and painting, hit testing and focus
 // all read the frame that layout gave it. What must outlive a rebuild (focus, scroll offsets, the
-// child a group last focused) lives in the screen's `ViewState`, keyed by widget id.
+// child a group last focused) lives in the screen's `ViewState`, keyed by widget id. A laid-out
+// tree prints what painting it reads, so an app draws a frame only when one would differ.
 #pragma once
 
 #include <cstddef>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "gpu2d/canvas.hpp"
+#include "gpu2d/fingerprint.hpp"
 #include "gpu2d/geometry.hpp"
 #include "gpu2d/ui/input.hpp"
 #include "gpu2d/ui/motion.hpp"
@@ -124,6 +126,14 @@ public:
   [[nodiscard]] virtual std::string clipboard() const = 0;
   [[nodiscard]] virtual double now() const = 0;
   [[nodiscard]] virtual const Theme &theme() const = 0;
+};
+
+/// What printing a widget reads beside the widget: the time and the focus, as painting does.
+struct PrintContext {
+  Fingerprint &out;
+  double now{};
+  /// The focused widget's id on the screen being printed; empty when it has none.
+  std::string_view focused;
 };
 
 /// What painting reads and draws on.
@@ -283,6 +293,9 @@ public:
 
   /// Draws it, then its children.
   virtual void paint(Painter &painter) const;
+  /// Adds what painting it and its children reads: its kind, id and frame, what it shows, then
+  /// its children. A widget that draws more than that adds it before calling this.
+  virtual void print(PrintContext &context) const;
 
 protected:
   void paintChildren(Painter &painter) const;

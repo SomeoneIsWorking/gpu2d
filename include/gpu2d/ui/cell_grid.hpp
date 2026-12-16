@@ -61,6 +61,8 @@ public:
     [[nodiscard]] virtual std::optional<Spot> at(Point at) const = 0;
     /// Draws the cells in the widget's frame.
     virtual void paint(Painter &painter, const Rect &frame) = 0;
+    /// Adds what drawing them reads, as `Widget::print`.
+    virtual void print(PrintContext &context) const = 0;
   };
 
   CellGrid(std::string id, Cells &cells) : Widget{std::move(id)}, cells_{cells} {
@@ -81,6 +83,7 @@ public:
   void drag(Point at, Point by, ActContext &context) override;
   void release(Point velocity, ActContext &context) override;
   void paint(Painter &painter) const override;
+  void print(PrintContext &context) const override;
 
 private:
   /// Focuses the cell under `at`, with the move sound when it moved; false when none is there.

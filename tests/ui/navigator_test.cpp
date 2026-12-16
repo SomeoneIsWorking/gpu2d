@@ -1,6 +1,7 @@
 // The screen stack, focus and motion through the navigator, as an app drives them: actions,
 // pointer events and the clock.
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <functional>
 #include <memory>
@@ -614,7 +615,36 @@ void downPastAScrolledListsEndScrollsBeforeItGoesRound() {
   expect(rig.navigator.focused() == "tabs/one", "Up from the first row reaches the tabs above");
 }
 
+std::uint64_t printOf(const ui::Navigator &navigator) {
+  Fingerprint out;
+  navigator.print(out);
+  return out.value();
+}
+
+void aFramePrintsAlikeUntilItWouldDrawDifferently() {
+  test::Rig rig;
+  auto owned = std::make_unique<Pages>();
+  Pages &pages = *owned;
+  rig.navigator.push(std::move(owned));
+  rig.frame(0.05);
+  const std::uint64_t coming = printOf(rig.navigator);
+  rig.frame(0.05);
+  expect(printOf(rig.navigator) != coming, "a screen sliding in prints anew each frame");
+  rig.frame(2.0);
+  const std::uint64_t still = printOf(rig.navigator);
+  rig.frame(2.0);
+  expect(printOf(rig.navigator) == still, "nothing moving or changed prints alike");
+  rig.navigator.act(Action::Down);
+  rig.frame(2.0);
+  const std::uint64_t moved = printOf(rig.navigator);
+  expect(moved != still, "the focus moving prints anew");
+  pages.first = 1;
+  rig.frame(2.0);
+  expect(printOf(rig.navigator) != moved, "what a screen shows changing prints anew");
+}
+
 int main() {
+  aFramePrintsAlikeUntilItWouldDrawDifferently();
   opensOnTheFirstFocusableAndMovesSpatially();
   focusIsKeptByIdAcrossRebuilds();
   scrollEasesTheFocusIntoView();

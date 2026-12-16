@@ -25,6 +25,8 @@ public:
   void drawOutline(Canvas & /*canvas*/, std::string_view /*text*/, Point /*topLeft*/,
                    float /*size*/, float /*outline*/, Colour /*colour*/) override {
   }
+  void print(Fingerprint & /*out*/) const override {
+  }
 };
 
 class FakePrompts final : public ui::Prompts {
@@ -37,6 +39,8 @@ public:
   }
   [[nodiscard]] bool bound(ui::Action action, bool typing) override {
     return !typing || std::ranges::find(unboundWhileTyping, action) == unboundWhileTyping.end();
+  }
+  void print(Fingerprint & /*out*/) const override {
   }
 
   /// The actions a device has no control for while a field is typed into, as a keyboard's.
