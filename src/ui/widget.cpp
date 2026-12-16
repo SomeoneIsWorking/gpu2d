@@ -10,6 +10,28 @@ const ViewState::Scroll *ViewState::findScroll(const std::string &id) const {
   return found == scrolls_.end() ? nullptr : &found->second;
 }
 
+void ViewState::print(Fingerprint &out) const {
+  out.add(std::string_view{focused});
+  out.add(focusFromPointer);
+  out.add(std::string_view{hovered});
+  out.add(std::string_view{editing});
+  out.add(caret);
+  out.add(std::string_view{adjusting});
+  for (const auto &[id, scroll] : scrolls_) {
+    out.add(std::string_view{id});
+    out.add(scroll.offset.value());
+    out.add(scroll.offset.target());
+    out.add(scroll.limit);
+    out.add(scroll.viewport);
+  }
+}
+
+bool ViewState::settled() const noexcept {
+  return std::ranges::all_of(scrolls_, [](const auto &entry) {
+    return entry.second.offset.settled();
+  });
+}
+
 void Painter::label(std::string_view words, Point start, float sizeDp, Colour colour) const {
   if (words.empty()) {
     return;

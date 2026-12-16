@@ -63,6 +63,11 @@ public:
     return scrolls_[id];
   }
   [[nodiscard]] const Scroll *findScroll(const std::string &id) const;
+  /// Adds what laying out reads of it: the focus, the pointer, the field and slider in hand and
+  /// each scroll.
+  void print(Fingerprint &out) const;
+  /// Whether every scroll rests where it is going.
+  [[nodiscard]] bool settled() const noexcept;
 
   /// The focused widget's id; empty before the screen first lays out.
   std::string focused;

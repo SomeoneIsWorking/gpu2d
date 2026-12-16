@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -643,7 +644,64 @@ void aFramePrintsAlikeUntilItWouldDrawDifferently() {
   expect(printOf(rig.navigator) != moved, "what a screen shows changing prints anew");
 }
 
+/// A screen that says what it builds from and counts its builds.
+class Counted final : public ui::Screen {
+public:
+  Counted() : Screen{"counted", "Counted"} {
+  }
+  [[nodiscard]] std::unique_ptr<ui::Widget> build(const ui::Theme & /*theme*/) override {
+    ++builds;
+    auto root = std::make_unique<ui::Column>();
+    root->add<ui::Item>("a", ui::Item::Text{"A " + std::to_string(model), ""}).onPress([] {
+    });
+    root->add<ui::Item>("b", ui::Item::Text{"B", ""}).onPress([] {
+    });
+    return root;
+  }
+  [[nodiscard]] std::optional<std::uint64_t> revision() const override {
+    if (!says) {
+      return std::nullopt;
+    }
+    return model;
+  }
+  int builds{0};
+  std::uint64_t model{0};
+  bool says{true};
+};
+
+void aStillScreenIsBuiltOnce() {
+  test::Rig rig;
+  auto owned = std::make_unique<Counted>();
+  Counted &screen = *owned;
+  rig.navigator.push(std::move(owned));
+  rig.frame(2.0);
+  rig.frame(2.0);
+  const int settled = screen.builds;
+  rig.frame(0.1);
+  rig.frame(0.1);
+  expect(screen.builds == settled, "nothing changed, nothing moving: the tree is kept");
+  expect(rig.navigator.reports(), "every open screen says what it builds from");
+  screen.model = 1;
+  rig.frame(0.1);
+  expect(screen.builds == settled + 1, "its model changing builds it again");
+  rig.navigator.act(Action::Down);
+  const int moved = screen.builds;
+  rig.frame(2.0);
+  rig.frame(2.0);
+  expect(moved > settled + 1, "input builds it again");
+  expect(rig.navigator.focused() == "b", "and acts on what it shows");
+  const int still = screen.builds;
+  rig.frame(0.1);
+  expect(screen.builds == still, "and once the focus settled it is kept again");
+  screen.says = false;
+  rig.frame(0.1);
+  rig.frame(0.1);
+  expect(screen.builds == still + 2, "a screen that cannot say is built every layout");
+  expect(!rig.navigator.reports(), "which the navigator says");
+}
+
 int main() {
+  aStillScreenIsBuiltOnce();
   aFramePrintsAlikeUntilItWouldDrawDifferently();
   opensOnTheFirstFocusableAndMovesSpatially();
   focusIsKeptByIdAcrossRebuilds();

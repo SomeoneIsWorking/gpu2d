@@ -240,6 +240,7 @@ private:
 };
 
 void Navigator::setRoot(std::unique_ptr<Screen> root) {
+  ++generation_;
   Entry entry;
   entry.screen = std::move(root);
   entry.presence.snap(1.0f);
@@ -255,6 +256,7 @@ void Navigator::setRoot(std::unique_ptr<Screen> root) {
 }
 
 void Navigator::push(std::unique_ptr<Screen> screen) {
+  ++generation_;
   if (busy_ > 0) {
     deferred_.push_back(Deferred{Deferred::Kind::Push, std::move(screen)});
     return;
@@ -271,6 +273,7 @@ void Navigator::push(std::unique_ptr<Screen> screen) {
 }
 
 void Navigator::pop() {
+  ++generation_;
   if (busy_ > 0) {
     deferred_.push_back(Deferred{Deferred::Kind::Pop, nullptr});
     return;
@@ -317,6 +320,7 @@ void Navigator::closeFrom(const Screen &screen) {
 }
 
 void Navigator::dropClosing() {
+  ++generation_;
   for (std::size_t i = stack_.size(); i-- > base();) {
     if (stack_[i].screen->closing()) {
       Entry entry = std::move(stack_[i]);
@@ -348,6 +352,19 @@ bool Navigator::animating() const noexcept {
     return true;
   }
   return !stack_.empty() && !stack_.back().screen->view().ring.settled();
+}
+
+bool Navigator::reports() const {
+  const auto says = [](const Screen &screen) {
+    return screen.revision().has_value();
+  };
+  return std::ranges::all_of(stack_,
+                             [&says](const Entry &entry) {
+                               return says(*entry.screen);
+                             }) &&
+         std::ranges::all_of(chrome_, [&says](const Chrome &chrome) {
+           return says(*chrome.screen);
+         });
 }
 
 Screen *Navigator::top() noexcept {
@@ -389,14 +406,43 @@ Rect Navigator::safeArea() const noexcept {
               std::max(viewport_.height - safe_.top - safe_.bottom, 0.0f)};
 }
 
+std::optional<std::uint64_t> Navigator::builtFrom(const Screen &screen, const Rect &room,
+                                                  bool moving) const {
+  const ViewState &view = screen.view();
+  if (moving || !view.settled()) {
+    return std::nullopt;
+  }
+  const std::optional<std::uint64_t> revision = screen.revision();
+  if (!revision) {
+    return std::nullopt;
+  }
+  Fingerprint out;
+  out.add(*revision);
+  out.add(generation_);
+  out.add(theme_);
+  out.add(room);
+  out.add(viewport_);
+  out.add(touch_);
+  text_.print(out);
+  prompts_.print(out);
+  view.print(out);
+  return out.value();
+}
+
 void Navigator::build(Entry &entry) {
   ViewState &view = entry.screen->view();
-  LayoutContext context{theme_, text_, view, now_, touch_};
-  entry.root = entry.screen->build(theme_);
   Rect room = safeArea();
   if (entry.screen->overlay()) {
     room.height = std::max(std::min(room.height, viewport_.bottom() - covered_ - room.y), 0.0f);
   }
+  const bool top = !stack_.empty() && &entry == &stack_.back();
+  const bool moving = entry.presence.moving(now_);
+  if (entry.root != nullptr && entry.built &&
+      entry.built == builtFrom(*entry.screen, room, moving) && !(editLater_ && top)) {
+    return;
+  }
+  LayoutContext context{theme_, text_, view, now_, touch_};
+  entry.root = entry.screen->build(theme_);
   entry.area = entry.screen->area(room, theme_);
   entry.root->arrange(context, entry.area);
 
@@ -434,7 +480,7 @@ void Navigator::build(Entry &entry) {
   if (view.adjusting != view.focused) {
     view.adjusting.clear();
   }
-  if (editLater_ && !stack_.empty() && &entry == &stack_.back()) {
+  if (editLater_ && top) {
     applyEdit(entry, *editLater_);
     editLater_.reset();
   }
@@ -449,6 +495,7 @@ void Navigator::build(Entry &entry) {
     }
   }
   placeHints();
+  entry.built = builtFrom(*entry.screen, room, moving);
 }
 
 Navigator::Entry *Navigator::fresh() {
@@ -520,9 +567,15 @@ void Navigator::layout(const Rect &viewport, float covered, const Insets &safe) 
     build(entry);
   }
   for (Chrome &chrome : chrome_) {
+    const Rect room = safeArea();
+    if (chrome.root != nullptr && chrome.built &&
+        chrome.built == builtFrom(*chrome.screen, room, false)) {
+      continue;
+    }
     LayoutContext context{theme_, text_, chrome.screen->view(), now_, touch_};
     chrome.root = chrome.screen->build(theme_);
-    chrome.root->arrange(context, chrome.screen->area(safeArea(), theme_));
+    chrome.root->arrange(context, chrome.screen->area(room, theme_));
+    chrome.built = builtFrom(*chrome.screen, room, false);
   }
   if (stack_.empty()) {
     return;
@@ -923,6 +976,7 @@ void Navigator::settle(Context &context) {
 }
 
 bool Navigator::act(Action action) {
+  ++generation_;
   Entry *entry = fresh();
   if (entry == nullptr) {
     return false;
@@ -1063,6 +1117,7 @@ bool Navigator::moveOn(Entry &entry, Point at) {
 }
 
 bool Navigator::pointer(const PointerEvent &event) {
+  ++generation_;
   switch (event.kind) {
   case PointerKind::Down: {
     Gesture gesture;
@@ -1334,6 +1389,7 @@ void Navigator::checkHold() {
     return;
   }
   gesture_->held = true;
+  ++generation_;
   contextAt(gesture_->start);
 }
 
@@ -1352,6 +1408,7 @@ Point Navigator::speed() const {
 }
 
 bool Navigator::text(std::string_view typed) {
+  ++generation_;
   Entry *entry = fresh();
   if (entry == nullptr) {
     return false;
@@ -1368,6 +1425,7 @@ bool Navigator::text(std::string_view typed) {
 }
 
 bool Navigator::paste() {
+  ++generation_;
   Entry *entry = fresh();
   if (entry == nullptr || !clipboard_) {
     return false;
@@ -1405,6 +1463,7 @@ bool Navigator::editing() const {
 }
 
 void Navigator::edit(bool on) {
+  ++generation_;
   if (busy_ > 0 || stack_.empty() || !stack_.back().root) {
     editLater_ = on;
     return;
@@ -1435,6 +1494,7 @@ std::string Navigator::focused() const {
 }
 
 bool Navigator::focus(std::string_view id) {
+  ++generation_;
   if (busy_ > 0) {
     focusLater_ = std::string{id};
     return true;

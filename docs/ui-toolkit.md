@@ -24,7 +24,10 @@ glyphs (`Prompts`), the sounds and the input, and builds its screens from its ow
 
 Each frame the app calls `setTheme` (when its scale or palette changed), `setTime`, then
 `layout(viewport, covered)`: every open screen builds its tree from the app's model, measures
-and arranges it once, and the navigator settles focus and scroll on it. Overlays lay out above the
+and arranges it once, and the navigator settles focus and scroll on it. A screen whose
+`revision` says what it builds from keeps its last tree while that, the theme, the room, the face
+and glyphs and its view state stay the same, nothing on it moves and no input or stack change came
+(each counted); `reports` says whether every open screen and chrome does. Overlays lay out above the
 bottom `covered` pixels a docked on-screen keyboard takes; full screens keep the whole viewport.
 `paint(canvas)` then draws from the highest screen that covers the viewport upwards, reading the same frames that hit testing and
 focus read; an app that draws its own layer between pages and overlays (a mapping editor, a

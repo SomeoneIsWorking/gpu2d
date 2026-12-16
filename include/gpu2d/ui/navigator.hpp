@@ -107,6 +107,9 @@ public:
   [[nodiscard]] bool pagesVisible() const noexcept;
   /// Whether something is still moving.
   [[nodiscard]] bool animating() const noexcept;
+  /// Whether every open screen and chrome says what it builds from (`Screen::revision`), so
+  /// `layout` builds nothing while nothing changed.
+  [[nodiscard]] bool reports() const;
   /// Adds what `paint` and `paintChrome` would draw, as last laid out: the theme, the face and
   /// glyphs, and each drawn screen's presence, focus, ring and tree, then the chrome's. Two
   /// frames that print alike draw alike.
@@ -172,10 +175,13 @@ private:
     Rect area;
     Tween presence;
     bool leaving{false};
+    /// What the tree was last built from (`builtFrom`); nothing when it must be built again.
+    std::optional<std::uint64_t> built;
   };
   struct Chrome {
     Screen *screen{};
     std::unique_ptr<Widget> root;
+    std::optional<std::uint64_t> built;
   };
   class Context;
   /// A press from `Down` to `Up`: still, it is a tap or a long press; moved past the slop, a drag
@@ -256,6 +262,10 @@ private:
   void play(const std::function<void()> &sound) const;
   void paintEntry(Canvas &canvas, const Entry &entry, bool top);
   void printEntry(Fingerprint &out, const Entry &entry, bool top) const;
+  /// What building `screen` in `room` reads; nothing when the screen cannot say or something
+  /// moves.
+  [[nodiscard]] std::optional<std::uint64_t> builtFrom(const Screen &screen, const Rect &room,
+                                                       bool moving) const;
   /// The lowest screen drawn: the top one, or below it while it is an overlay or still moving.
   [[nodiscard]] std::size_t firstDrawn() const;
   /// Draws the drawn screens and the leaving ones that are overlays when `overlays` is set, else
@@ -286,6 +296,8 @@ private:
   std::vector<Entry> leaving_;
   /// How deep input handling is; stack changes wait until it is back to 0.
   int busy_{0};
+  /// Counts the input handled and the stack's changes, so a kept tree is built again after each.
+  std::uint64_t generation_{0};
   std::vector<Deferred> deferred_;
   /// A focus asked for while input was handled.
   std::optional<std::string> focusLater_;

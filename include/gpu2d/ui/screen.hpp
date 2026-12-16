@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -45,6 +46,13 @@ public:
   /// The tree to show now, in `theme`'s sizes. Called before every layout and before input
   /// reaches the screen.
   [[nodiscard]] virtual std::unique_ptr<Widget> build(const Theme &theme) = 0;
+  /// What `build` reads beyond the theme, the room and the view state, folded into a number that
+  /// changes whenever that does (a model's count of its changes). The navigator keeps the last
+  /// tree while it, the theme, the room and the view state stay the same, nothing moves and no
+  /// input came; nothing (the default) builds it before every layout.
+  [[nodiscard]] virtual std::optional<std::uint64_t> revision() const {
+    return std::nullopt;
+  }
   /// Where the tree lays out in the navigator's viewport.
   [[nodiscard]] virtual Rect area(const Rect &viewport, const Theme &theme) const;
   /// Whether the screens under it still show (a dialog, a list over its row).
