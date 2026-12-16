@@ -1,6 +1,7 @@
 #include "gpu2d/text.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 
 #include "gpu2d/gpu_error.hpp"
@@ -136,7 +137,20 @@ hb_font_t *Text::shaper(float size) {
   return shapers_.emplace(key, std::move(made)).first->second.get();
 }
 
-Text::Layout Text::layout(std::string_view text, const TextStyle &style) {
+const Text::Layout &Text::layout(std::string_view text, const TextStyle &style) {
+  LayoutKey key{quarterPixels(style.size), std::bit_cast<std::uint32_t>(style.tracking),
+                std::string{text}};
+  auto found = layouts_.find(key);
+  if (found == layouts_.end()) {
+    found = layouts_.emplace(std::move(key), Laid{}).first;
+    // The characters view the label the map keeps, which stays put while the entry lives.
+    found->second.layout = shape(std::get<2>(found->first), style);
+  }
+  found->second.used = true;
+  return found->second.layout;
+}
+
+Text::Layout Text::shape(std::string_view text, const TextStyle &style) {
   std::unique_ptr<hb_buffer_t, decltype(&hb_buffer_destroy)> buffer{hb_buffer_create(),
                                                                     &hb_buffer_destroy};
   hb_buffer_add_utf8(buffer.get(), text.data(), static_cast<int>(text.size()), 0,
@@ -263,6 +277,12 @@ void Text::retire() {
   });
   for (auto &[key, shaped] : runs_) {
     shaped.drawn = false;
+  }
+  std::erase_if(layouts_, [](const auto &entry) {
+    return !entry.second.used;
+  });
+  for (auto &[key, laid] : layouts_) {
+    laid.used = false;
   }
 }
 

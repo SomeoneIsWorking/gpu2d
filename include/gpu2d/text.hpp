@@ -3,9 +3,9 @@
 //
 // HarfBuzz lays a label out at fractional pen positions and each character is drawn at its own:
 // SDL3_ttf's layout puts every glyph on a whole pixel, which at small sizes swallows a narrow
-// space. A character's glyphs stay cached while every frame draws them. SDL3_ttf reuses a released
-// glyph's atlas cell at once, so they are released only by `retire`, after the frame that last
-// drew them was submitted.
+// space. A label's layout and a character's glyphs stay cached while every frame measures or draws
+// them. SDL3_ttf reuses a released glyph's atlas cell at once, so they are released only by
+// `retire`, after the frame that last drew them was submitted.
 #pragma once
 
 #include <cstdint>
@@ -138,10 +138,19 @@ private:
   };
   /// Size in quarter pixels, outline in pixels, then the character.
   using RunKey = std::tuple<int, int, std::string>;
+  /// Size in quarter pixels, letter spacing's bits, then the label.
+  using LayoutKey = std::tuple<int, std::uint32_t, std::string>;
+  /// A label laid out once; its characters view the key's label.
+  struct Laid {
+    Layout layout;
+    bool used{false};
+  };
 
   [[nodiscard]] TTF_Font *font(float size, int outline = 0);
   [[nodiscard]] hb_font_t *shaper(float size);
-  [[nodiscard]] Layout layout(std::string_view text, const TextStyle &style);
+  /// `text` laid out, from the cache while a frame used it.
+  [[nodiscard]] const Layout &layout(std::string_view text, const TextStyle &style);
+  [[nodiscard]] Layout shape(std::string_view text, const TextStyle &style);
   [[nodiscard]] Run &run(std::string_view cluster, float size, int outline);
 
   std::filesystem::path face_;
@@ -153,6 +162,7 @@ private:
   std::map<std::pair<int, int>, Font> fonts_;
   std::map<int, ShaperFont> shapers_;
   std::map<RunKey, Run> runs_;
+  std::map<LayoutKey, Laid> layouts_;
 };
 
 } // namespace gpu2d
