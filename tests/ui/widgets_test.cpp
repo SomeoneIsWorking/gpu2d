@@ -1,6 +1,7 @@
 // Each standard widget's one behaviour, pressed through the navigator as an app would press it.
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -656,10 +657,33 @@ void aTabWithAnIconMakesRoomForIt() {
     return tabs.measure(context, 1000.0f).width;
   };
   const float plain = width(ui::Tabs::Tab{"a", "Audio"});
-  const float marked = width(ui::Tabs::Tab{
-      "a", "Audio", [](ui::Painter & /*painter*/, const Rect & /*box*/, Colour /*ink*/) {
-      }});
+  const float marked = width(
+      ui::Tabs::Tab{"a", "Audio",
+                    ui::Mark{[](ui::Painter & /*painter*/, const Rect & /*box*/, Colour /*ink*/) {
+                             },
+                             1}});
   expect(marked > plain + theme.px(theme.type.body), "an icon widens the tab by its square");
+}
+
+void anotherIconPrintsAnew() {
+  test::FakeText text;
+  ui::Theme theme;
+  ui::ViewState state;
+  ui::LayoutContext context{theme, text, state, 0.0};
+  const auto print = [&context](std::uint64_t icon) {
+    ui::Item item{"row", ui::Item::Text{"Audio", ""}};
+    item.leading(ui::Mark{[](ui::Painter & /*painter*/, const Rect & /*box*/, Colour /*ink*/) {
+                          },
+                          icon});
+    item.measure(context, 400.0f);
+    item.arrange(context, Rect{0.0f, 0.0f, 400.0f, 48.0f});
+    Fingerprint out;
+    ui::PrintContext printing{out, 0.0, {}};
+    item.print(printing);
+    return out.value();
+  };
+  expect(print(1) == print(1), "a row with the same icon prints alike");
+  expect(print(1) != print(2), "a row with another icon and the same words prints anew");
 }
 
 void fittedAroundKeepsAPlaceInView() {
@@ -752,6 +776,7 @@ void toastComesAndGoes() {
 int main() {
   headingsAndFactsTakeNoFocus();
   aTabWithAnIconMakesRoomForIt();
+  anotherIconPrintsAnew();
   toggleFlipsOnA();
   choiceOpensAListAndLeavesLeftAndRightToTheFocus();
   choicePressesOpen();

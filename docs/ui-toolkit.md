@@ -41,8 +41,8 @@ each drawn screen and chrome its presence, focus, hover, ring and tree. Each wid
 kind, id and frame, what it shows, then its children (`Widget::print`); one that draws from
 anything else (an image, a clock while it moves) adds it, and one that changes every frame adds
 `PrintContext::now`. Two frames that print alike draw alike, so an app leaves a frame that prints
-as the last one undrawn. A leading mark (`Item::leading`, a tab's mark) prints only that it is
-there, as a function cannot be compared.
+as the last one undrawn. A row's or a tab's icon is a `Mark`: the function that draws it and an
+identity (the icon's number) that the frame prints, so another icon redraws.
 
 ## Invariants and rules
 

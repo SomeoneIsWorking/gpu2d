@@ -35,6 +35,18 @@ namespace gpu2d::ui {
 
 enum class TextRole : std::uint8_t { Title, Heading, Body, Caption };
 
+/// An icon drawn in a square in a given colour (a row's or a tab's), and what tells it from
+/// another, so a frame prints which icon it shows.
+struct Mark {
+  std::function<void(Painter &, const Rect &, Colour)> paint;
+  /// The same for two marks that draw alike, as an icon's number or name.
+  std::uint64_t identity{};
+
+  explicit operator bool() const noexcept {
+    return static_cast<bool>(paint);
+  }
+};
+
 /// Words in one of the theme's sizes, fitted to one line or wrapped.
 class Label : public Widget {
 public:
@@ -253,7 +265,7 @@ public:
     return *this;
   }
   /// Draws an icon in a square before the words, in the title's colour.
-  Item &leading(std::function<void(Painter &, const Rect &, Colour)> mark) {
+  Item &leading(Mark mark) {
     leading_ = std::move(mark);
     return *this;
   }
@@ -311,7 +323,7 @@ private:
   Text text_;
   std::string value_;
   std::function<void()> pressed_;
-  std::function<void(Painter &, const Rect &, Colour)> leading_;
+  Mark leading_;
   std::string verb_;
   bool opens_{false};
   struct Confirm {
@@ -477,9 +489,8 @@ public:
   struct Tab {
     std::string key;
     std::string label;
-    /// Draws the tab's icon in the square before its label, in the label's colour; none when
-    /// empty.
-    std::function<void(Painter &, const Rect &, Colour)> mark{};
+    /// The tab's icon in the square before its label, in the label's colour; none when empty.
+    Mark mark{};
   };
 
   Tabs(std::string id, std::vector<Tab> tabs, std::size_t chosen,

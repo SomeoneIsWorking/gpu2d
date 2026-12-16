@@ -609,7 +609,7 @@ void Item::paint(Painter &painter) const {
   const float centreY = frame_.y + frame_.height * 0.5f;
   if (leading_) {
     const float side = markSide(theme);
-    leading_(painter, Rect{left, centreY - side * 0.5f, side, side}, theme.colours.ink);
+    leading_.paint(painter, Rect{left, centreY - side * 0.5f, side, side}, theme.colours.ink);
   }
   const float x = left + leadRoom(theme);
   if (subtitleShown_.empty()) {
@@ -1045,6 +1045,14 @@ public:
     paintMark(painter, left, centreY, ink);
     painter.label(shown_, Point{left + markRoom(theme), centreY}, theme.type.body, ink);
   }
+  void print(PrintContext &context) const override {
+    context.out.add(std::string_view{shown_});
+    context.out.add(chosen_);
+    context.out.add(orientation_);
+    context.out.add(static_cast<bool>(mark_));
+    context.out.add(mark_.identity);
+    Widget::print(context);
+  }
 
 private:
   /// The icon's square and the gap after it; nothing without an icon.
@@ -1056,7 +1064,7 @@ private:
       return;
     }
     const float side = markSide(painter.theme);
-    mark_(painter, Rect{left, centreY - side * 0.5f, side, side}, ink);
+    mark_.paint(painter, Rect{left, centreY - side * 0.5f, side, side}, ink);
   }
   [[nodiscard]] float wholeWidth(LayoutContext &context) const {
     const Theme &theme = context.theme;
@@ -1065,7 +1073,7 @@ private:
   }
 
   std::string label_;
-  std::function<void(Painter &, const Rect &, Colour)> mark_;
+  Mark mark_;
   bool chosen_;
   Orientation orientation_;
   std::function<void()> choose_;
@@ -1432,6 +1440,7 @@ void Item::print(PrintContext &context) const {
        {chipStrong_, opens_, marked_, button_, disabled_, static_cast<bool>(leading_)}) {
     context.out.add(flag);
   }
+  context.out.add(leading_.identity);
   Widget::print(context);
 }
 
