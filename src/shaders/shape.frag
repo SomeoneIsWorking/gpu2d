@@ -32,6 +32,9 @@ void main() {
     Shape s = shapes[index];
     float d = s.axis.z < 0.5 ? roundBox(local, s.bounds.zw, s.params.x, s.params.y)
                              : arc(local, s.params.x, s.params.y, s.params.z);
-    float coverage = clamp(0.5 - d, 0.0, 1.0);
-    outColour = vec4(s.colour.rgb * s.colour.a, s.colour.a) * coverage;
+    float soft = s.axis.z < 0.5 ? s.params.z : 0.0;
+    float coverage = soft > 0.0 ? 1.0 - smoothstep(-0.5, 0.5, d / soft) : clamp(0.5 - d, 0.0, 1.0);
+    vec4 colour = mix(s.colour, s.colourEnd,
+                      clamp(dot(local, s.gradient.xy) + s.gradient.z, 0.0, 1.0));
+    outColour = vec4(colour.rgb * colour.a, colour.a) * coverage;
 }

@@ -96,27 +96,30 @@ void ImageLoader::run(const std::stop_token &stop) {
       decode = std::move(entry->decode);
       ++busy_;
     }
-    std::string error;
-    std::optional<image::Bitmap> pixels;
+    Decoded decoded;
     try {
-      pixels = decode(error);
+      decoded.pixels = decode(decoded.error);
+      if (decoded.pixels) {
+        decoded.swatch = image::swatchOf(*decoded.pixels);
+      }
     } catch (const std::exception &thrown) {
-      error = thrown.what();
+      decoded.error = thrown.what();
     }
-    finish(std::move(entry), std::move(pixels), std::move(error));
+    finish(std::move(entry), std::move(decoded));
   }
 }
 
-void ImageLoader::finish(std::shared_ptr<Entry> entry, std::optional<image::Bitmap> pixels,
-                         std::string error) {
+void ImageLoader::finish(std::shared_ptr<Entry> entry, Decoded decoded) {
   const std::lock_guard lock{mutex_};
   --busy_;
   entry->decoded = true;
-  if (pixels && !pixels->empty()) {
-    entry->pixels = std::move(*pixels);
+  if (decoded.pixels && !decoded.pixels->empty()) {
+    entry->pixels = std::move(*decoded.pixels);
+    entry->swatch = decoded.swatch;
     decoded_.push_back(entry);
   } else {
-    entry->error = error.empty() ? std::string{"the image has no pixels"} : std::move(error);
+    entry->error =
+        decoded.error.empty() ? std::string{"the image has no pixels"} : std::move(decoded.error);
     failures_.push_back(ImageFailure{entry->key, entry->error});
     entry->state.store(ImageState::Failed, std::memory_order_release);
   }

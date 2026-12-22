@@ -20,6 +20,10 @@ void toFloats(Colour colour, float (&out)[4]) {
   out[3] = static_cast<float>(colour.a) / 255.0f;
 }
 
+Gradient flat(Colour colour) {
+  return Gradient{colour, colour, Point{}, Point{}};
+}
+
 SamplerHandle makeSampler(SDL_GPUDevice &device, SDL_GPUFilter filter,
                           SDL_GPUSamplerMipmapMode mipmaps) {
   SDL_GPUSamplerCreateInfo info{};
@@ -177,14 +181,19 @@ void Canvas::addShape(ShapeRecord shape) {
   shape.bounds[3] *= t.scale;
   shape.params[0] *= t.scale;
   shape.params[1] *= t.scale;
+  if (shape.axis[2] == ShapeRecord::roundBox) {
+    shape.params[2] *= t.scale;
+  }
+  shape.gradient[0] /= t.scale;
+  shape.gradient[1] /= t.scale;
   if (extend(BatchKind::Shapes, TextureView{}, static_cast<std::uint32_t>(shapes_.size()), 1)) {
     shapes_.push_back(shape);
   }
 }
 
-void Canvas::roundBox(const Box &box, Colour colour) {
+void Canvas::roundBox(const Box &box, const Gradient &gradient) {
   const Rect &rect = box.rect;
-  if (rect.width <= 0.0f || rect.height <= 0.0f || colour.a == 0) {
+  if (rect.width <= 0.0f || rect.height <= 0.0f || (gradient.from.a == 0 && gradient.to.a == 0)) {
     return;
   }
   const float halfWidth = rect.width * 0.5f;
@@ -194,33 +203,55 @@ void Canvas::roundBox(const Box &box, Colour colour) {
   shape.bounds[1] = rect.y + halfHeight;
   shape.bounds[2] = halfWidth;
   shape.bounds[3] = halfHeight;
-  toFloats(colour, shape.colour);
+  toFloats(gradient.from, shape.colour);
+  toFloats(gradient.to, shape.colourEnd);
+  const Point along{gradient.end.x - gradient.start.x, gradient.end.y - gradient.start.y};
+  const float squared = along.x * along.x + along.y * along.y;
+  if (squared > 0.0f) {
+    shape.gradient[0] = along.x / squared;
+    shape.gradient[1] = along.y / squared;
+    shape.gradient[2] = (shape.bounds[0] - gradient.start.x) * shape.gradient[0] +
+                        (shape.bounds[1] - gradient.start.y) * shape.gradient[1];
+  }
   shape.axis[2] = ShapeRecord::roundBox;
   shape.params[0] = std::clamp(box.radius, 0.0f, std::min(halfWidth, halfHeight));
   shape.params[1] = std::max(box.stroke, 0.0f);
+  shape.params[2] = std::max(box.softness, 0.0f);
   addShape(shape);
 }
 
 void Canvas::fillRect(const Rect &rect, Colour colour) {
-  roundBox(Box{.rect = rect, .radius = 0.0f, .stroke = 0.0f}, colour);
+  roundBox(Box{.rect = rect}, flat(colour));
 }
 
 void Canvas::fillRoundRect(const Rect &rect, float radius, Colour colour) {
-  roundBox(Box{.rect = rect, .radius = radius, .stroke = 0.0f}, colour);
+  roundBox(Box{.rect = rect, .radius = radius}, flat(colour));
+}
+
+void Canvas::fillRoundRect(const Rect &rect, float radius, const Gradient &gradient) {
+  roundBox(Box{.rect = rect, .radius = radius}, gradient);
+}
+
+void Canvas::fillSoftRect(const Rect &rect, float radius, float softness, Colour colour) {
+  roundBox(Box{.rect = rect, .radius = radius, .softness = softness}, flat(colour));
 }
 
 void Canvas::strokeRoundRect(const Rect &rect, float radius, float width, Colour colour) {
+  strokeRoundRect(rect, radius, width, flat(colour));
+}
+
+void Canvas::strokeRoundRect(const Rect &rect, float radius, float width,
+                             const Gradient &gradient) {
   if (width <= 0.0f) {
     return;
   }
-  roundBox(Box{.rect = rect, .radius = radius, .stroke = width}, colour);
+  roundBox(Box{.rect = rect, .radius = radius, .stroke = width}, gradient);
 }
 
 void Canvas::fillCircle(Point centre, float radius, Colour colour) {
   roundBox(Box{.rect = Rect{centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f},
-               .radius = radius,
-               .stroke = 0.0f},
-           colour);
+               .radius = radius},
+           flat(colour));
 }
 
 void Canvas::ring(const Ring &ring, Colour colour) {

@@ -8,7 +8,7 @@
 
 namespace gpu2d {
 
-/// One shape as shaders/shape.glsl reads it: std430, four vec4s.
+/// One shape as shaders/shape.glsl reads it: std430, six vec4s.
 struct ShapeRecord {
   /// The kinds, as the shader compares them.
   static constexpr float roundBox = 0.0f;
@@ -20,9 +20,13 @@ struct ShapeRecord {
   float colour[4]{};
   /// The frame's unit x axis, then the kind.
   float axis[4]{1.0f, 0.0f, 0.0f, 0.0f};
-  /// RoundBox: corner radius, stroke width (0 fills). Arc: inner and outer radius, half sweep in
-  /// radians.
+  /// RoundBox: corner radius, stroke width (0 fills), width of the soft edge (0 is sharp). Arc:
+  /// inner and outer radius, half sweep in radians.
   float params[4]{};
+  /// The colour a gradient ends in.
+  float colourEnd[4]{};
+  /// How far along the gradient a point of the frame is: dot(point, xy) + z, 0 to 1.
+  float gradient[4]{};
 };
 
 /// The vertex stage's uniform: the target's size in pixels.

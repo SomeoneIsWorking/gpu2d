@@ -47,6 +47,29 @@ void strokedRect(GpuFixture &gpu) {
   expectPixel(frame, 32, 13, clear, "the stroke is four pixels wide");
 }
 
+void gradientRunsAcross(GpuFixture &gpu) {
+  constexpr Colour blue{0, 0, 255, 255};
+  const auto frame = gpu.draw([&](Canvas &canvas) {
+    // Drawn at twice the size: the gradient follows the transform.
+    canvas.pushTransform(Transform{2.0f, Point{}});
+    const Rect box{2.0f, 2.0f, 28.0f, 8.0f};
+    canvas.fillRoundRect(box, 0.0f, gpu2d::Gradient::across(box, red, blue));
+    canvas.popTransform();
+  });
+  expectPixel(frame, 5, 12, Pixel{252, 0, 3, 255}, "a gradient starts in its first colour", 6);
+  expectPixel(frame, 32, 12, Pixel{126, 0, 129, 255}, "its middle is half of each", 6);
+  expectPixel(frame, 58, 12, Pixel{5, 0, 250, 255}, "it ends in its second", 6);
+}
+
+void softRectFades(GpuFixture &gpu) {
+  const auto frame = gpu.draw([](Canvas &canvas) {
+    canvas.fillSoftRect(Rect{20.0f, 20.0f, 24.0f, 24.0f}, 4.0f, 12.0f, red);
+  });
+  expectPixel(frame, 32, 32, opaqueRed, "a soft rectangle's middle is whole");
+  expectPixel(frame, 19, 32, Pixel{118, 0, 0, 118}, "its edge is half there", 14);
+  expectPixel(frame, 10, 32, clear, "it ends half its softness outside the edge");
+}
+
 void circleAndRingGap(GpuFixture &gpu) {
   const auto frame = gpu.draw([](Canvas &canvas) {
     // Clockwise on screen from +x: right, down, left, up; the up-right quarter is left open.
@@ -322,6 +345,8 @@ int main() {
   GpuFixture gpu;
   roundedRect(gpu);
   strokedRect(gpu);
+  gradientRunsAcross(gpu);
+  softRectFades(gpu);
   circleAndRingGap(gpu);
   lineAndTriangle(gpu);
   scissor(gpu);

@@ -26,7 +26,7 @@ constexpr std::string_view fragmentMsl{
 #endif
 };
 
-static_assert(sizeof(ShapeRecord) == 64, "ShapeRecord must match shaders/shape.glsl");
+static_assert(sizeof(ShapeRecord) == 96, "ShapeRecord must match shaders/shape.glsl");
 
 } // namespace
 

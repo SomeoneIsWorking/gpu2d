@@ -89,13 +89,45 @@ std::string fittedBeside(Typesetter &typesetter, std::string_view text, float en
   return fitted(typesetter, text, std::max(0.0f, end - beside), size);
 }
 
-/// The square an icon before a label takes, and the gap after it.
-float markSide(const Theme &theme) noexcept {
-  return theme.px(theme.type.body) * 1.2f;
+/// The square an icon before a label takes, its chip's included, and the gap after it.
+float markSide(const Theme &theme, const Mark &mark) noexcept {
+  return theme.px(theme.type.body) * (mark.chip.a == 0 ? 1.2f : 1.6f);
 }
-float markRoom(const Theme &theme) noexcept {
-  return markSide(theme) + theme.px(theme.spacing.pad) * 0.5f;
+float markRoom(const Theme &theme, const Mark &mark) noexcept {
+  return mark ? markSide(theme, mark) + theme.px(theme.spacing.pad) * 0.5f : 0.0f;
 }
+
+/// A chip's corner radius and its icon's side, as shares of its own.
+constexpr float chipRadiusShare = 0.3f;
+constexpr float chipIconShare = 0.6f;
+/// How strongly what stands on the focus fill tints a chip, a track or a switch that is off.
+constexpr float onFillTint = 0.25f;
+constexpr float onFillTrack = 0.4f;
+constexpr Colour chipIcon{255, 255, 255, 255};
+
+/// Draws `mark` before a label at `left`, in `ink`; `filled` when it stands on the focus fill.
+void paintMark(Painter &painter, const Mark &mark, Point left, Colour ink, bool filled) {
+  if (!mark) {
+    return;
+  }
+  const float side = markSide(painter.theme, mark);
+  const Rect box{left.x, left.y - side * 0.5f, side, side};
+  if (mark.chip.a == 0) {
+    mark.paint(painter, box, ink);
+    return;
+  }
+  painter.canvas.fillRoundRect(box, side * chipRadiusShare,
+                               painter.fade(filled ? faded(ink, onFillTint) : mark.chip));
+  const float inset = side * (1.0f - chipIconShare) * 0.5f;
+  mark.paint(painter,
+             Rect{box.x + inset, box.y + inset, side * chipIconShare, side * chipIconShare},
+             filled ? ink : chipIcon);
+}
+
+/// The light a focused tab throws under itself, in dp and as a share of its fill.
+constexpr float glowDropDp = 6.0f;
+constexpr float glowSoftDp = 22.0f;
+constexpr float glowAlpha = 0.33f;
 
 } // namespace
 
@@ -214,9 +246,11 @@ Colour Button::paintFace(const Painter &painter) const {
   Colour fill = focused ? theme.colours.controlFocused : theme.colours.control;
   Colour ink = theme.colours.ink;
   if (kind_ == ButtonKind::Primary) {
-    fill = theme.colours.accent;
-    ink = theme.colours.onAccent;
-  } else if (kind_ == ButtonKind::Danger) {
+    painter.canvas.fillRoundRect(frame_, frame_.height * 0.5f,
+                                 painter.fade(theme.focusAcross(frame_)));
+    return theme.onFocus();
+  }
+  if (kind_ == ButtonKind::Danger) {
     fill = theme.colours.danger;
     ink = theme.colours.onAccent;
   }
@@ -439,7 +473,7 @@ void TextField::paint(Painter &painter) const {
                                              painter.px(theme.type.body));
     const float caretX = x + after + painter.px(1.0f);
     painter.canvas.fillRect(Rect{caretX, lineY - line * 0.5f, painter.px(caretDp), line},
-                            painter.fade(theme.colours.accent));
+                            painter.fade(theme.accentInk()));
   }
 }
 
@@ -481,7 +515,7 @@ float Item::endRoom(LayoutContext &context, float width) const {
 }
 
 float Item::leadRoom(const Theme &theme) const noexcept {
-  return leading_ ? markRoom(theme) : 0.0f;
+  return markRoom(theme, leading_);
 }
 
 void Item::arrange(LayoutContext &context, const Rect &frame) {
@@ -569,15 +603,18 @@ std::vector<Hint> Item::hints() const {
 
 void Item::paintTrailing(Painter &painter, const Rect &area) const {
   const Theme &theme = painter.theme;
+  const bool filled = focusedIn(painter) && theme.fillsFocus();
+  const Colour ink = theme.rowInk(filled).value;
   const float centreY = area.y + area.height * 0.5f;
   float right = area.right();
   if (opens_) {
-    chevron(painter, right - painter.px(chevronDp * 0.5f), centreY, 1.0f, theme.colours.inkMuted);
+    chevron(painter, right - painter.px(chevronDp * 0.5f), centreY, 1.0f, ink);
     right -= painter.px(chevronDp * 2.0f + theme.spacing.gap * 2.0f);
   }
   if (marked_) {
     const float box = painter.px(theme.type.value);
-    tick(painter, Rect{right - box, centreY - box * 0.5f, box, box}, theme.colours.accent);
+    tick(painter, Rect{right - box, centreY - box * 0.5f, box, box},
+         filled ? ink : theme.accentInk());
     return;
   }
   if (button_ && !valueShown_.empty()) {
@@ -586,56 +623,75 @@ void Item::paintTrailing(Painter &painter, const Rect &area) const {
     const float width =
         painter.text.measure(valueShown_, painter.px(theme.type.value)) + pad * 2.0f;
     const Rect pill{right - width, centreY - height * 0.5f, width, height};
-    painter.canvas.fillRoundRect(pill, height * 0.5f, painter.fade(theme.colours.accent));
-    painter.labelEndingAt(valueShown_, Point{right - pad, centreY}, theme.type.value,
-                          theme.colours.onAccent);
+    const PillLook look = theme.pill(filled);
+    painter.canvas.fillRoundRect(pill, height * 0.5f, painter.fade(look.fill));
+    painter.labelEndingAt(valueShown_, Point{right - pad, centreY}, theme.type.value, look.words);
     return;
   }
-  painter.labelEndingAt(valueShown_, Point{right, centreY}, theme.type.value,
-                        theme.colours.inkMuted);
+  painter.labelEndingAt(valueShown_, Point{right, centreY}, theme.type.value, ink);
+}
+
+void Item::paintGround(const Painter &painter, bool focused) const {
+  const Theme &theme = painter.theme;
+  if (!theme.fillsFocus()) {
+    painter.canvas.fillRoundRect(
+        frame_, rowRadius(theme),
+        painter.fade(focused ? theme.colours.controlFocused : theme.colours.control));
+    return;
+  }
+  if (!focused) {
+    if (!painter.onCard) {
+      painter.canvas.fillRoundRect(frame_, rowRadius(theme), painter.fade(theme.colours.control));
+    }
+    return;
+  }
+  // Inside its card's edge, its corners round the same centres.
+  const float gap = theme.px(theme.shape.focusGap);
+  const Rect fill{frame_.x + gap, frame_.y + gap, frame_.width - gap * 2.0f,
+                  frame_.height - gap * 2.0f};
+  painter.canvas.fillRoundRect(fill, cardRadius(theme) - gap,
+                               painter.fade(theme.focusAcross(fill)));
 }
 
 void Item::paint(Painter &painter) const {
   const Theme &theme = painter.theme;
-  const bool focused = painter.focused == id() && !id().empty();
+  const bool focused = focusedIn(painter);
+  const RowInk ink = theme.rowInk(focused);
   const float alpha = painter.alpha;
   if (disabled_) {
     painter.alpha *= 0.5f;
   }
-  painter.canvas.fillRoundRect(
-      frame_, rowRadius(theme),
-      painter.fade(focused ? theme.colours.controlFocused : theme.colours.control));
+  paintGround(painter, focused);
   const float left = frame_.x + painter.px(theme.spacing.pad);
   const float centreY = frame_.y + frame_.height * 0.5f;
-  if (leading_) {
-    const float side = markSide(theme);
-    leading_.paint(painter, Rect{left, centreY - side * 0.5f, side, side}, theme.colours.ink);
-  }
+  paintMark(painter, leading_, Point{left, centreY}, ink.words, focused && theme.fillsFocus());
   const float x = left + leadRoom(theme);
   if (subtitleShown_.empty()) {
-    painter.label(titleShown_, Point{x, centreY}, theme.type.body, theme.colours.ink);
+    painter.label(titleShown_, Point{x, centreY}, theme.type.body, ink.words);
   } else {
     const float title = painter.text.lineHeight(painter.px(theme.type.body));
     const float subtitle = painter.text.lineHeight(painter.px(theme.type.caption));
     const float gap = painter.px(2.0f);
     const float top = centreY - (title + gap + subtitle) * 0.5f;
-    painter.label(titleShown_, Point{x, top + title * 0.5f}, theme.type.body, theme.colours.ink);
+    painter.label(titleShown_, Point{x, top + title * 0.5f}, theme.type.body, ink.words);
     painter.label(subtitleShown_, Point{x, top + title + gap + subtitle * 0.5f}, theme.type.caption,
-                  theme.colours.inkMuted);
+                  ink.detail);
   }
   if (!chipShown_.empty()) {
     const float radius = chipBox_.height * 0.5f;
+    const bool filled = focused && theme.fillsFocus();
+    const PillLook look = theme.pill(filled);
     if (chipStrong_) {
-      painter.canvas.fillRoundRect(chipBox_, radius, painter.fade(theme.colours.accent));
+      painter.canvas.fillRoundRect(chipBox_, radius, painter.fade(look.fill));
     } else {
       painter.canvas.strokeRoundRect(chipBox_, radius, painter.px(theme.shape.outline),
-                                     painter.fade(theme.colours.inkFaint));
+                                     painter.fade(filled ? ink.words : theme.colours.inkFaint));
     }
     const float width = painter.text.measure(chipShown_, painter.px(theme.type.caption));
     painter.label(
         chipShown_,
         Point{chipBox_.x + (chipBox_.width - width) * 0.5f, chipBox_.y + chipBox_.height * 0.5f},
-        theme.type.caption, chipStrong_ ? theme.colours.onAccent : theme.colours.inkMuted);
+        theme.type.caption, chipStrong_ ? look.words : ink.detail);
   }
   if (trailing_.width > 0.0f) {
     paintTrailing(painter, trailing_);
@@ -671,13 +727,24 @@ void Toggle::paintTrailing(Painter &painter, const Rect &area) const {
   const float height = painter.px(switchHeightDp);
   const Rect track{area.right() - painter.px(switchWidthDp), area.y + (area.height - height) * 0.5f,
                    painter.px(switchWidthDp), height};
-  painter.canvas.fillRoundRect(track, height * 0.5f,
-                               painter.fade(on_ ? theme.colours.accent : theme.colours.track));
+  const bool filled = focusedIn(painter) && theme.fillsFocus();
+  Colour knobColour = theme.colours.onAccent;
+  if (filled) {
+    // On the focus fill a switch is drawn in what stands on it, its knob cut out when on.
+    const Colour ink = theme.onFocus();
+    knobColour = on_ ? theme.focusAcross(track).to : ink;
+    painter.canvas.fillRoundRect(track, height * 0.5f,
+                                 painter.fade(on_ ? ink : faded(ink, onFillTrack)));
+  } else if (on_) {
+    painter.canvas.fillRoundRect(track, height * 0.5f, painter.fade(theme.accentAcross(track)));
+  } else {
+    painter.canvas.fillRoundRect(track, height * 0.5f, painter.fade(theme.colours.track));
+  }
   const float inset = painter.px(3.0f);
   const float knob = height * 0.5f - inset;
   const float centreX = on_ ? track.right() - inset - knob : track.x + inset + knob;
   painter.canvas.fillCircle(Point{centreX, track.y + height * 0.5f}, knob,
-                            painter.fade(theme.colours.onAccent));
+                            painter.fade(knobColour));
 }
 
 // Choice
@@ -731,15 +798,15 @@ std::vector<Hint> Choice::hints() const {
 void Choice::paintTrailing(Painter &painter, const Rect &area) const {
   const Theme &theme = painter.theme;
   const float centreY = area.y + area.height * 0.5f;
-  const bool focused = painter.focused == id();
+  const bool focused = focusedIn(painter);
+  const Colour ink =
+      focused && !theme.fillsFocus() ? theme.colours.ink : theme.rowInk(focused).value;
   // A opens the options as a list, so the row ends in the chevron of a row that opens something.
-  chevron(painter, area.right() - painter.px(chevronDp * 0.5f), centreY, 1.0f,
-          focused ? theme.colours.ink : theme.colours.inkMuted);
+  chevron(painter, area.right() - painter.px(chevronDp * 0.5f), centreY, 1.0f, ink);
   const float size = painter.px(theme.type.value);
   const float width = painter.text.measure(shown_, size);
   const float right = area.right() - chevronZone(theme);
-  painter.label(shown_, Point{right - width, centreY}, theme.type.value,
-                focused ? theme.colours.ink : theme.colours.inkMuted);
+  painter.label(shown_, Point{right - width, centreY}, theme.type.value, ink);
 }
 
 // Slider
@@ -872,24 +939,38 @@ std::vector<Hint> Slider::hints() const {
 
 void Slider::paintTrailing(Painter &painter, const Rect &area) const {
   const Theme &theme = painter.theme;
+  const bool focused = focusedIn(painter);
+  const bool filled = focused && theme.fillsFocus();
   const Rect line = track(theme);
   const float span = static_cast<float>(std::max(range_.high - range_.low, 1));
   const float t = static_cast<float>(level_ - range_.low) / span;
-  painter.canvas.fillRoundRect(line, line.height * 0.5f, painter.fade(theme.colours.track));
-  painter.canvas.fillRoundRect(Rect{line.x, line.y, line.width * t, line.height},
-                               line.height * 0.5f, painter.fade(theme.colours.accent));
+  const float round = line.height * 0.5f;
+  const Rect reached{line.x, line.y, line.width * t, line.height};
+  const Colour ink = theme.onFocus();
+  const Gradient fill = filled ? Gradient::across(line, ink, ink) : theme.accentAcross(reached);
+  painter.canvas.fillRoundRect(
+      line, round, painter.fade(filled ? faded(ink, onFillTrack) : theme.colours.track));
+  painter.canvas.fillRoundRect(reached, round, painter.fade(fill));
   const Point knob{line.x + line.width * t, line.y + line.height * 0.5f};
   const float radius = painter.px(knobDp) * 0.5f;
   if (adjusting_) {
     // Held: a halo round the knob and the number in the accent.
     painter.canvas.fillCircle(knob, radius + painter.px(haloDp),
-                              painter.fade(faded(theme.colours.accent, haloAlpha)));
+                              painter.fade(faded(fill.to, haloAlpha)));
   }
-  painter.canvas.fillCircle(knob, radius, painter.fade(theme.colours.accent));
-  painter.canvas.fillCircle(knob, radius - painter.px(3.0f), painter.fade(theme.colours.onAccent));
+  // Grouped rows show the knob once it can be taken: focused, or under a finger.
+  if (!theme.fillsFocus() || focused || painter.touch) {
+    painter.canvas.fillCircle(knob, radius, painter.fade(fill.to));
+    painter.canvas.fillCircle(
+        knob, radius - painter.px(3.0f),
+        painter.fade(filled ? theme.focusAcross(line).to : theme.colours.onAccent));
+  }
+  Colour number = theme.rowInk(focused).words;
+  if (adjusting_ && !filled) {
+    number = theme.accentInk();
+  }
   painter.labelEndingAt(std::to_string(level_) + unit_,
-                        Point{area.right(), area.y + area.height * 0.5f}, theme.type.value,
-                        adjusting_ ? theme.colours.accent : theme.colours.ink);
+                        Point{area.right(), area.y + area.height * 0.5f}, theme.type.value, number);
 }
 
 // CardButton
@@ -926,11 +1007,10 @@ void CardButton::paint(Painter &painter) const {
   const float badge = painter.px(theme.type.value) * 1.6f;
   const float inset = painter.px(theme.spacing.gap);
   const Rect box{frame_.right() - inset - badge, frame_.y + inset, badge, badge};
-  painter.canvas.fillCircle(Point{box.x + badge * 0.5f, box.y + badge * 0.5f}, badge * 0.5f,
-                            painter.fade(theme.colours.accent));
+  painter.canvas.fillRoundRect(box, badge * 0.5f, painter.fade(theme.focusAcross(box)));
   const float margin = badge * 0.22f;
   tick(painter, Rect{box.x + margin, box.y + margin, badge - 2.0f * margin, badge - 2.0f * margin},
-       theme.colours.onAccent);
+       theme.onFocus());
 }
 
 // Progress
@@ -951,7 +1031,7 @@ void Progress::paint(Painter &painter) const {
     const float right = std::min(from + stretch, frame_.right());
     if (right - left > 0.0f) {
       painter.canvas.fillRoundRect(Rect{left, frame_.y, right - left, frame_.height}, radius,
-                                   painter.fade(theme.colours.accent));
+                                   painter.fade(theme.accentAcross(frame_)));
     }
     return;
   }
@@ -959,7 +1039,7 @@ void Progress::paint(Painter &painter) const {
   if (filled > 0.0f) {
     painter.canvas.fillRoundRect(
         Rect{frame_.x, frame_.y, std::max(frame_.height, frame_.width * filled), frame_.height},
-        radius, painter.fade(theme.colours.accent));
+        radius, painter.fade(theme.accentAcross(frame_)));
   }
 }
 
@@ -990,7 +1070,7 @@ public:
       return;
     }
     shown_ = fitted(context.text, label_,
-                    frame.width - theme.px(theme.spacing.pad) * 2.0f - markRoom(theme),
+                    frame.width - theme.px(theme.spacing.pad) * 2.0f - markRoom(theme, mark_),
                     theme.px(theme.type.body));
   }
   [[nodiscard]] bool focusable() const override {
@@ -998,6 +1078,9 @@ public:
   }
   [[nodiscard]] float cornerRadius(const Theme &theme) const override {
     return rowRadius(theme);
+  }
+  [[nodiscard]] bool drawsFocus(const Theme &theme) const override {
+    return theme.fillsFocus();
   }
   void focused(ActContext & /*context*/) override {
     if (!chosen_ && choose_) {
@@ -1018,20 +1101,20 @@ public:
   void paint(Painter &painter) const override {
     const Theme &theme = painter.theme;
     const bool focused = painter.focused == id();
-    Colour fill = theme.colours.control;
-    if (focused) {
-      fill = theme.colours.controlFocused;
-    } else if (chosen_) {
-      fill = theme.colours.selected;
-    }
-    painter.canvas.fillRoundRect(frame_, rowRadius(theme), painter.fade(fill));
+    const bool filled = focused && theme.fillsFocus();
+    paintGround(painter, focused);
     const float centreY = frame_.y + frame_.height * 0.5f;
-    const Colour ink = chosen_ || focused ? theme.colours.ink : theme.colours.inkMuted;
+    Colour ink = theme.colours.ink;
+    if (filled) {
+      ink = theme.onFocus();
+    } else if (!chosen_ && !focused && mark_.chip.a == 0) {
+      ink = theme.colours.inkMuted;
+    }
     if (orientation_ == Orientation::Vertical) {
       const float left = frame_.x + painter.px(theme.spacing.pad);
-      paintMark(painter, left, centreY, ink);
-      painter.label(shown_, Point{left + markRoom(theme), centreY}, theme.type.body, ink);
-      if (chosen_) {
+      paintMark(painter, mark_, Point{left, centreY}, ink, filled);
+      painter.label(shown_, Point{left + markRoom(theme, mark_), centreY}, theme.type.body, ink);
+      if (chosen_ && !theme.fillsFocus()) {
         const float bar = painter.px(4.0f);
         const float height = frame_.height * 0.4f;
         painter.canvas.fillRoundRect(
@@ -1040,10 +1123,11 @@ public:
       }
       return;
     }
-    const float width = painter.text.measure(shown_, painter.px(theme.type.body)) + markRoom(theme);
+    const float width =
+        painter.text.measure(shown_, painter.px(theme.type.body)) + markRoom(theme, mark_);
     const float left = frame_.x + (frame_.width - width) * 0.5f;
-    paintMark(painter, left, centreY, ink);
-    painter.label(shown_, Point{left + markRoom(theme), centreY}, theme.type.body, ink);
+    paintMark(painter, mark_, Point{left, centreY}, ink, filled);
+    painter.label(shown_, Point{left + markRoom(theme, mark_), centreY}, theme.type.body, ink);
   }
   void print(PrintContext &context) const override {
     context.out.add(std::string_view{shown_});
@@ -1051,25 +1135,34 @@ public:
     context.out.add(orientation_);
     context.out.add(static_cast<bool>(mark_));
     context.out.add(mark_.identity);
+    context.out.add(mark_.chip);
     Widget::print(context);
   }
 
 private:
-  /// The icon's square and the gap after it; nothing without an icon.
-  [[nodiscard]] float markRoom(const Theme &theme) const noexcept {
-    return mark_ ? ::gpu2d::ui::markRoom(theme) : 0.0f;
-  }
-  void paintMark(Painter &painter, float left, float centreY, Colour ink) const {
-    if (!mark_) {
+  void paintGround(const Painter &painter, bool focused) const {
+    const Theme &theme = painter.theme;
+    const float radius = rowRadius(theme);
+    if (focused && theme.fillsFocus()) {
+      const Gradient fill = theme.focusAcross(frame_);
+      painter.canvas.fillSoftRect(
+          Rect{frame_.x, frame_.y + painter.px(glowDropDp), frame_.width, frame_.height}, radius,
+          painter.px(glowSoftDp), painter.fade(faded(fill.to, glowAlpha)));
+      painter.canvas.fillRoundRect(frame_, radius, painter.fade(fill));
       return;
     }
-    const float side = markSide(painter.theme);
-    mark_.paint(painter, Rect{left, centreY - side * 0.5f, side, side}, ink);
+    if (focused) {
+      painter.canvas.fillRoundRect(frame_, radius, painter.fade(theme.colours.controlFocused));
+    } else if (chosen_) {
+      painter.canvas.fillRoundRect(frame_, radius, painter.fade(theme.colours.selected));
+    } else if (!theme.fillsFocus()) {
+      painter.canvas.fillRoundRect(frame_, radius, painter.fade(theme.colours.control));
+    }
   }
   [[nodiscard]] float wholeWidth(LayoutContext &context) const {
     const Theme &theme = context.theme;
     return context.text.measure(label_, theme.px(theme.type.body)) +
-           theme.px(theme.spacing.pad) * 2.0f + markRoom(theme);
+           theme.px(theme.spacing.pad) * 2.0f + markRoom(theme, mark_);
   }
 
   std::string label_;
@@ -1204,7 +1297,7 @@ void Tabs::arrange(LayoutContext &context, const Rect &frame) {
 
 List::List(std::string id, float spacingDp) : ScrollView{std::move(id)} {
   rows_ = &content<Column>();
-  rows_->space(spacingDp);
+  rows_->join().space(spacingDp);
 }
 
 // HintBar
@@ -1441,6 +1534,7 @@ void Item::print(PrintContext &context) const {
     context.out.add(flag);
   }
   context.out.add(leading_.identity);
+  context.out.add(leading_.chip);
   Widget::print(context);
 }
 

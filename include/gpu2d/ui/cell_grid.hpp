@@ -71,7 +71,7 @@ public:
   [[nodiscard]] bool focusable() const override {
     return true;
   }
-  [[nodiscard]] bool drawsFocus() const override {
+  [[nodiscard]] bool drawsFocus(const Theme & /*theme*/) const override {
     return true;
   }
   bool act(Action action, ActContext &context) override;

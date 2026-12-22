@@ -613,7 +613,7 @@ void Navigator::paintEntry(Canvas &canvas, const Entry &entry, bool top) {
   const ViewState &view = entry.screen->view();
   if (top && !entry.leaving) {
     if (const Widget *focused = findIn(*entry.root, view.focused);
-        focused != nullptr && !focused->drawsFocus()) {
+        focused != nullptr && !focused->drawsFocus(theme_)) {
       const float gap = theme_.px(theme_.shape.focusGap);
       const float width = theme_.px(theme_.shape.focusRing);
       const Rect ring = view.ring.value();

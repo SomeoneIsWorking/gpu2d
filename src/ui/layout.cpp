@@ -1,10 +1,12 @@
 #include "gpu2d/ui/layout.hpp"
 
+#include "gpu2d/ui/ground.hpp"
 #include "gpu2d/ui/scroll_bar.hpp"
 
 #include <algorithm>
 #include <limits>
 #include <numeric>
+#include <utility>
 
 namespace gpu2d::ui {
 namespace {
@@ -22,6 +24,10 @@ float widthIn(const Theme &theme, const Widget &child, float width) {
   const std::optional<float> fixed = child.fixedWidth();
   return fixed ? std::min(theme.px(*fixed), width) : width;
 }
+
+/// A card's shadow, in dp: how far below the card, and how wide its soft edge.
+constexpr float shadowDropDp = 8.0f;
+constexpr float shadowSoftDp = 30.0f;
 
 /// Between a scroll view's side and its content: the focus ring's whole reach.
 float ringRoom(const Theme &theme) {
@@ -48,14 +54,37 @@ float Container::gaps(const Theme &theme) const noexcept {
   return children_.empty() ? 0.0f : theme.px(spacing_) * static_cast<float>(children_.size() - 1);
 }
 
+float cardRadius(const Theme &theme) noexcept {
+  return theme.px(theme.shape.radius) * 1.25f;
+}
+
+void paintCard(const Painter &painter, const Rect &frame) {
+  const Theme &theme = painter.theme;
+  const float radius = cardRadius(theme);
+  painter.canvas.fillSoftRect(
+      Rect{frame.x, frame.y + theme.px(shadowDropDp), frame.width, frame.height}, radius,
+      theme.px(shadowSoftDp), painter.fade(theme.colours.cardShadow));
+  painter.canvas.fillRoundRect(frame, radius, painter.fade(theme.colours.surface));
+}
+
+bool Column::joined(const Theme &theme, std::size_t index) const {
+  return joins_ && theme.rows == RowLook::Grouped && index > 0 && index < children_.size() &&
+         children_[index]->isRow() && children_[index - 1]->isRow();
+}
+
+float Column::before(const Theme &theme, std::size_t index) const {
+  return index == 0 || joined(theme, index) ? 0.0f : theme.px(spacing_);
+}
+
 Size Column::measure(LayoutContext &context, float maxWidth) {
   const Theme &theme = context.theme;
   const float width = std::max(0.0f, maxWidth - padX(theme));
-  float height = gaps(theme);
+  float height = 0.0f;
   float widest = 0.0f;
-  for (const std::unique_ptr<Widget> &child : children_) {
+  for (std::size_t i = 0; i < children_.size(); ++i) {
+    const std::unique_ptr<Widget> &child = children_[i];
     const float childWidth = widthIn(theme, *child, width);
-    height += heightOf(context, *child, childWidth);
+    height += before(theme, i) + heightOf(context, *child, childWidth);
     widest = std::max(widest,
                       child->fixedWidth() ? childWidth : child->measure(context, childWidth).width);
   }
@@ -70,15 +99,16 @@ void Column::arrange(LayoutContext &context, const Rect &frame) {
   const Rect area = inner(theme, frame);
   std::vector<float> heights;
   heights.reserve(children_.size());
-  float used = gaps(theme);
+  float used = 0.0f;
   float weights = 0.0f;
-  for (const std::unique_ptr<Widget> &child : children_) {
+  for (std::size_t i = 0; i < children_.size(); ++i) {
+    const std::unique_ptr<Widget> &child = children_[i];
     // A growing child starts from nothing and takes its share of what is left.
     const float height = child->growth() > 0.0f && !child->fixedHeight()
                              ? 0.0f
                              : heightOf(context, *child, widthIn(theme, *child, area.width));
     heights.push_back(height);
-    used += height;
+    used += before(theme, i) + height;
     weights += child->fixedHeight() ? 0.0f : child->growth();
   }
   const float spare = std::max(0.0f, area.height - used);
@@ -89,9 +119,73 @@ void Column::arrange(LayoutContext &context, const Rect &frame) {
     if (weights > 0.0f && !child.fixedHeight()) {
       height += spare * child.growth() / weights;
     }
+    y += before(theme, i);
     child.arrange(context, Rect{area.x, y, widthIn(theme, child, area.width), height});
-    y += height + theme.px(spacing_);
+    y += height;
   }
+}
+
+void Column::paint(Painter &painter) const {
+  if (!joins_ || painter.theme.rows != RowLook::Grouped) {
+    paintChildren(painter);
+    return;
+  }
+  const bool onCard = painter.onCard;
+  if (!onCard) {
+    paintCards(painter);
+  }
+  for (const std::unique_ptr<Widget> &child : children_) {
+    if (intersection(child->frame(), painter.visible).width > 0.0f) {
+      painter.onCard = onCard || child->isRow();
+      child->paint(painter);
+    }
+  }
+  painter.onCard = onCard;
+  paintDividers(painter);
+}
+
+void Column::paintCards(Painter &painter) const {
+  for (std::size_t first = 0; first < children_.size(); ++first) {
+    if (!children_[first]->isRow()) {
+      continue;
+    }
+    std::size_t last = first;
+    while (joined(painter.theme, last + 1)) {
+      ++last;
+    }
+    const Rect &top = children_[first]->frame();
+    paintCard(painter, Rect{top.x, top.y, top.width, children_[last]->frame().bottom() - top.y});
+    first = last;
+  }
+}
+
+void Column::paintDividers(Painter &painter) const {
+  const Theme &theme = painter.theme;
+  const float height = std::max(1.0f, theme.px(1.0f));
+  const float inset = theme.px(theme.spacing.pad);
+  for (std::size_t i = 1; i < children_.size(); ++i) {
+    if (!joined(theme, i)) {
+      continue;
+    }
+    const auto focused = [&painter](const Widget &child) {
+      return !child.id().empty() && child.id() == painter.focused;
+    };
+    // The focused row's fill is its edge.
+    if (focused(*children_[i - 1]) || focused(*children_[i])) {
+      continue;
+    }
+    const Rect &below = children_[i]->frame();
+    const Rect line{below.x + inset, below.y - height * 0.5f,
+                    std::max(0.0f, below.width - inset * 2.0f), height};
+    if (intersection(line, painter.visible).height > 0.0f) {
+      painter.canvas.fillRect(line, painter.fade(theme.colours.divider));
+    }
+  }
+}
+
+void Column::print(PrintContext &context) const {
+  context.out.add(joins_);
+  Container::print(context);
 }
 
 std::vector<float> Row::widths(LayoutContext &context, float width) {
@@ -319,20 +413,25 @@ void Grid::arrange(LayoutContext &context, const Rect &frame) {
   }
 }
 
+void Card::paintContents(Painter &painter) const {
+  const bool outside = std::exchange(painter.onCard, true);
+  Column::paint(painter);
+  painter.onCard = outside;
+}
+
 void Card::paint(Painter &painter) const {
   const Theme &theme = painter.theme;
   if (raised_) {
     painter.canvas.fillRoundRect(frame_, theme.px(theme.shape.radius),
                                  painter.fade(theme.colours.control));
   } else {
-    painter.canvas.fillRoundRect(frame_, theme.px(theme.shape.radius) * 1.25f,
-                                 painter.fade(theme.colours.surface));
+    paintCard(painter, frame_);
   }
-  paintChildren(painter);
+  paintContents(painter);
 }
 
 void Backdrop::paint(Painter &painter) const {
-  painter.canvas.fillRect(frame_, painter.fade(painter.theme.colours.ground));
+  paintGround(painter.canvas, frame_, Ground::of(painter.theme.colours), painter.alpha);
   paintChildren(painter);
 }
 
@@ -383,6 +482,7 @@ Size ScrollView::measure(LayoutContext &context, float maxWidth) {
 
 void ScrollView::arrange(LayoutContext &context, const Rect &frame) {
   frame_ = frame;
+  sides_ = context.theme.rows == RowLook::Grouped ? context.theme.px(shadowSoftDp) : 0.0f;
   ViewState::Scroll &scroll = context.state.scroll(id());
   if (children_.empty()) {
     scroll.limit = 0.0f;
@@ -418,7 +518,7 @@ void ScrollView::paint(Painter &painter) const {
 
 void Card::print(PrintContext &context) const {
   context.out.add(raised_);
-  Widget::print(context);
+  Column::print(context);
 }
 
 void ScrollView::print(PrintContext &context) const {

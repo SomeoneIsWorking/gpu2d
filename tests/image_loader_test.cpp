@@ -64,6 +64,7 @@ void landsOnUploadAndDraws(gpu2d::test::GpuFixture &gpu, const std::filesystem::
   const gpu2d::ImageUploads uploads = loader.upload(gpu.device(), everything);
   expect(uploads.textures == 1 && uploads.failures.empty(), "the upload lands one texture");
   expect(handle.state() == ImageState::Ready && loader.idle(), "the handle reads ready");
+  expect(handle.swatch().has_value(), "a landed picture says its colours");
   const gpu2d::Texture *texture = handle.texture();
   expect(texture != nullptr && texture->width() == 16 && texture->height() == 16,
          "the texture has the file's size");

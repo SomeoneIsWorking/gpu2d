@@ -158,9 +158,14 @@ struct Painter {
   Rect visible;
   /// The app shows touch controls (`LayoutContext::touch`).
   bool touch{false};
+  /// What is painted stands on a card.
+  bool onCard{false};
 
   [[nodiscard]] Colour fade(Colour colour) const noexcept {
     return faded(colour, alpha);
+  }
+  [[nodiscard]] Gradient fade(const Gradient &gradient) const noexcept {
+    return faded(gradient, alpha);
   }
   [[nodiscard]] float px(float dp) const noexcept {
     return theme.px(dp);
@@ -292,7 +297,11 @@ public:
   virtual void release(Point /*velocity*/, ActContext & /*context*/) {
   }
   /// Whether it draws its own focus, so the navigator's ring stays off it.
-  [[nodiscard]] virtual bool drawsFocus() const {
+  [[nodiscard]] virtual bool drawsFocus(const Theme & /*theme*/) const {
+    return false;
+  }
+  /// Whether it is a row, which a list joins to the rows next to it.
+  [[nodiscard]] virtual bool isRow() const {
     return false;
   }
 

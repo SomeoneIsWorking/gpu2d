@@ -51,8 +51,26 @@ protected:
 class Column : public Container {
 public:
   using Container::Container;
+  /// Joins rows next to each other when the theme groups them: no room between, a line where they
+  /// meet, and one card under them all unless the column stands on a card already.
+  Column &join(bool joined = true) noexcept {
+    joins_ = joined;
+    return *this;
+  }
   [[nodiscard]] Size measure(LayoutContext &context, float maxWidth) override;
   void arrange(LayoutContext &context, const Rect &frame) override;
+  void paint(Painter &painter) const override;
+  void print(PrintContext &context) const override;
+
+private:
+  /// Whether child `index` is joined to the one before it.
+  [[nodiscard]] bool joined(const Theme &theme, std::size_t index) const;
+  /// The room before child `index`, in pixels.
+  [[nodiscard]] float before(const Theme &theme, std::size_t index) const;
+  void paintCards(Painter &painter) const;
+  void paintDividers(Painter &painter) const;
+
+  bool joins_{false};
 };
 
 enum class Align : std::uint8_t { Start, Centre, End, Stretch };
@@ -117,6 +135,12 @@ private:
   std::size_t columns_;
 };
 
+/// The corner radius of a card, in pixels.
+[[nodiscard]] float cardRadius(const Theme &theme) noexcept;
+
+/// A card's surface and its shadow in `frame`.
+void paintCard(const Painter &painter, const Rect &frame);
+
 /// A column on a rounded surface.
 class Card : public Column {
 public:
@@ -129,11 +153,15 @@ public:
   void paint(Painter &painter) const override;
   void print(PrintContext &context) const override;
 
+protected:
+  /// Its children, told they stand on a card.
+  void paintContents(Painter &painter) const;
+
 private:
   bool raised_{false};
 };
 
-/// A column on the theme's ground, the root of a screen that covers what is under it.
+/// A column on the theme's ground and its wash, the root of a screen that covers what is under it.
 class Backdrop : public Column {
 public:
   using Column::Column;
@@ -191,8 +219,9 @@ public:
 
   [[nodiscard]] Size measure(LayoutContext &context, float maxWidth) override;
   void arrange(LayoutContext &context, const Rect &frame) override;
+  /// Its height, and to either side as far as a card's shadow reaches.
   [[nodiscard]] std::optional<Rect> clip() const override {
-    return frame_;
+    return Rect{frame_.x - sides_, frame_.y, frame_.width + sides_ * 2.0f, frame_.height};
   }
   [[nodiscard]] bool remembersFocus() const override {
     return true;
@@ -205,6 +234,7 @@ private:
   /// The offset and the furthest it scrolls, as laid out.
   float offset_{};
   float limit_{};
+  float sides_{};
 };
 
 } // namespace gpu2d::ui

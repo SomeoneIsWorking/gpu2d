@@ -28,6 +28,7 @@ endif()
 add_library(gpu2d_image STATIC
   src/image/decode.cpp
   src/image/resize.cpp
+  src/image/swatch.cpp
   src/image/png_encoder.cpp
 )
 add_library(gpu2d::image ALIAS gpu2d_image)
@@ -85,6 +86,7 @@ set_target_properties(gpu2d_render PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # app supplies the theme's values, the face and the button glyphs.
 add_library(gpu2d_ui STATIC
   src/ui/theme.cpp
+  src/ui/ground.cpp
   src/ui/motion.cpp
   src/ui/text_fit.cpp
   src/ui/typesetter.cpp

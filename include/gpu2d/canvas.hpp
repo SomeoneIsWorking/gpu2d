@@ -95,8 +95,12 @@ public:
 
   void fillRect(const Rect &rect, Colour colour);
   void fillRoundRect(const Rect &rect, float radius, Colour colour);
+  void fillRoundRect(const Rect &rect, float radius, const Gradient &gradient);
+  /// The rounded rectangle with an edge `softness` wide, half of it outside: a shadow.
+  void fillSoftRect(const Rect &rect, float radius, float softness, Colour colour);
   /// The band `width` wide inside the rounded rectangle's edge.
   void strokeRoundRect(const Rect &rect, float radius, float width, Colour colour);
+  void strokeRoundRect(const Rect &rect, float radius, float width, const Gradient &gradient);
   void fillCircle(Point centre, float radius, Colour colour);
   void ring(const Ring &ring, Colour colour);
   /// A bar `width` wide from `from` to `to`, with square ends.
@@ -184,9 +188,10 @@ private:
     Rect rect;
     float radius{};
     float stroke{};
+    float softness{};
   };
 
-  void roundBox(const Box &box, Colour colour);
+  void roundBox(const Box &box, const Gradient &gradient);
   /// Appends to the last batch when its state matches, else starts one; false when clipped out.
   bool extend(BatchKind kind, const TextureView &texture, std::uint32_t first, std::uint32_t count);
   [[nodiscard]] RenderTarget &strip(int width, int height);

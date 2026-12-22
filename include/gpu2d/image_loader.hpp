@@ -25,6 +25,7 @@
 #include <SDL3/SDL_gpu.h>
 
 #include "gpu2d/image/bitmap.hpp"
+#include "gpu2d/image/swatch.hpp"
 #include "gpu2d/texture.hpp"
 
 namespace gpu2d {
@@ -73,6 +74,7 @@ class ImageLoader {
     /// The rest are the worker's until the entry is decoded, then the render thread's.
     std::string error;
     image::Bitmap pixels;
+    std::optional<image::Swatch> swatch;
     std::optional<Texture> texture;
     /// Guarded by the loader's mutex.
     bool decoded{false};
@@ -94,6 +96,10 @@ public:
     [[nodiscard]] const Texture *texture() const noexcept {
       return state() == ImageState::Ready && entry_->texture.has_value() ? &*entry_->texture
                                                                          : nullptr;
+    }
+    /// The picture's colours once it has landed; nothing before, or for one without colour.
+    [[nodiscard]] std::optional<image::Swatch> swatch() const noexcept {
+      return state() == ImageState::Ready ? entry_->swatch : std::nullopt;
     }
     /// Why the decode failed; empty unless it did.
     [[nodiscard]] std::string_view error() const noexcept {
@@ -136,7 +142,13 @@ public:
 
 private:
   void run(const std::stop_token &stop);
-  void finish(std::shared_ptr<Entry> entry, std::optional<image::Bitmap> pixels, std::string error);
+  /// What a worker made of an image.
+  struct Decoded {
+    std::optional<image::Bitmap> pixels;
+    std::optional<image::Swatch> swatch;
+    std::string error;
+  };
+  void finish(std::shared_ptr<Entry> entry, Decoded decoded);
 
   mutable std::mutex mutex_;
   std::condition_variable_any wake_;

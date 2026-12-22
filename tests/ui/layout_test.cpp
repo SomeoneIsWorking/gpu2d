@@ -1,10 +1,12 @@
 // Layout, text fitting and spatial focus through their public headers, with the fake face.
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "../check.hpp"
 #include "fakes.hpp"
 #include "gpu2d/ui/focus.hpp"
+#include "gpu2d/ui/ground.hpp"
 #include "gpu2d/ui/layout.hpp"
 #include "gpu2d/ui/scroll_bar.hpp"
 #include "gpu2d/ui/text_fit.hpp"
@@ -88,6 +90,68 @@ void columnStacksAndSharesSpareRoom() {
   near(one.frame().height, 25.0f, "one share of the spare room");
   near(three.frame().height, 75.0f, "three shares of the spare room");
   near(three.frame().bottom(), 148.0f, "the last child ends at the padding");
+}
+
+void groupedRowsMeet() {
+  Layout layout;
+  const auto heights = [&layout] {
+    ui::List list{"list", 10.0f};
+    list.rows().add<ui::Item>("a", ui::Item::Text{"A", ""});
+    list.rows().add<ui::Item>("b", ui::Item::Text{"B", ""});
+    list.rows().add<ui::SectionHeading>("More");
+    list.rows().add<ui::Item>("c", ui::Item::Text{"C", ""});
+    const float height = list.measure(layout.context, 400.0f).height;
+    list.arrange(layout.context, Rect{0.0f, 0.0f, 400.0f, 800.0f});
+    const auto rows = list.rows().children();
+    return std::vector<float>{rows[1]->frame().y - rows[0]->frame().bottom(),
+                              rows[2]->frame().y - rows[1]->frame().bottom(), height};
+  };
+  const std::vector<float> apart = heights();
+  near(apart[0], 10.0f, "separate rows keep the list's gap");
+  layout.theme.rows = ui::RowLook::Grouped;
+  const std::vector<float> joined = heights();
+  near(joined[0], 0.0f, "grouped rows meet");
+  near(joined[1], 10.0f, "a heading keeps the gap");
+  near(apart[2] - joined[2], 10.0f, "the list measures what it lays out");
+  const ui::Item row{"row", ui::Item::Text{"A", ""}};
+  expect(row.drawsFocus(layout.theme), "a grouped row fills its focus, with no ring");
+  layout.theme.rows = ui::RowLook::Separate;
+  expect(!row.drawsFocus(layout.theme), "a separate one takes the ring");
+}
+
+bool same(Colour a, Colour b) {
+  return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+void leftOutColoursFallBack() {
+  ui::Theme theme;
+  theme.colours.accent = Colour{10, 20, 30, 255};
+  theme.colours.onAccent = Colour{250, 250, 250, 255};
+  theme.colours.inkMuted = Colour{90, 90, 90, 255};
+  const Rect box{0.0f, 0.0f, 10.0f, 10.0f};
+  expect(same(theme.accentAcross(box).to, theme.colours.accent), "an accent alone is flat");
+  expect(same(theme.focusAcross(box).from, theme.colours.accent) &&
+             same(theme.onFocus(), theme.colours.onAccent),
+         "words' fill is the accent");
+  expect(same(theme.rowInk(true).value, theme.colours.inkMuted), "values stay muted");
+  expect(same(theme.pill(false).fill, theme.colours.accent), "a row's button stays on the accent");
+  theme.rows = ui::RowLook::Grouped;
+  theme.colours.onFocus = Colour{255, 255, 255, 255};
+  expect(same(theme.rowInk(true).detail, theme.colours.onFocus) &&
+             same(theme.rowInk(false).detail, theme.colours.inkMuted),
+         "a filled row's words are all in the colour for its fill");
+}
+
+void groundWashesFromItsCorners() {
+  constexpr Colour white{255, 255, 255, 255};
+  constexpr Colour violet{120, 80, 255, 255};
+  constexpr Colour cyan{40, 200, 255, 255};
+  const ui::Ground plain{white, white};
+  expect(same(plain.at(0.0f, 0.0f), white), "a ground with no wash is its colour");
+  const ui::Ground washed{white, white, violet, cyan};
+  expect(same(washed.at(0.0f, 0.0f), violet) && same(washed.at(1.0f, 1.0f), cyan),
+         "each corner is its wash's colour");
+  expect(same(washed.at(1.0f, 0.0f), white), "the other corners are the ground's");
 }
 
 void rowGivesFixedNaturalThenGrowing() {
@@ -265,6 +329,9 @@ void rowAtItsThresholdStaysBeside() {
 int main() {
   fittingKeepsCharactersWhole();
   columnStacksAndSharesSpareRoom();
+  groupedRowsMeet();
+  leftOutColoursFallBack();
+  groundWashesFromItsCorners();
   rowGivesFixedNaturalThenGrowing();
   narrowRowStacks();
   rowAtItsThresholdStaysBeside();

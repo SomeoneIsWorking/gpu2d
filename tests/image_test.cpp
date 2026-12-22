@@ -17,6 +17,7 @@
 #include "gpu2d/image/decode.hpp"
 #include "gpu2d/image/png_encoder.hpp"
 #include "gpu2d/image/resize.hpp"
+#include "gpu2d/image/swatch.hpp"
 #include "scratch_dir.hpp"
 #include "check.hpp"
 
@@ -128,6 +129,31 @@ void resizes() {
   expect(gpu2d::image::fittedWithin(wide, 64).width == 40, "a fitting image is unchanged");
 }
 
+void swatchNamesTheColours() {
+  const auto two = gpu2d::image::swatchOf(Bitmap{.width = side, .height = side, .rgba = picture()});
+  expect(two.has_value(), "a coloured picture has a swatch");
+  const bool redFirst = two->first.r > 200;
+  const gpu2d::Colour red = redFirst ? two->first : two->second;
+  const gpu2d::Colour blue = redFirst ? two->second : two->first;
+  expect(red.r > 200 && red.b < 50 && blue.b > 200 && blue.r < 50,
+         "its two colours are the picture's two");
+
+  // Mostly gray, one green corner: the gray never counts.
+  Bitmap gray{.width = side, .height = side, .rgba = std::vector<std::uint8_t>(256, 120)};
+  expect(!gpu2d::image::swatchOf(gray), "a gray picture has none");
+  for (int x = 0; x < 3; ++x) {
+    gray.rgba[gray.offset(x, 0) + 1] = 220;
+    gray.rgba[gray.offset(x, 0) + 3] = 255;
+  }
+  for (std::size_t at = 3; at < gray.rgba.size(); at += 4) {
+    gray.rgba[at] = 255;
+  }
+  const auto one = gpu2d::image::swatchOf(gray);
+  expect(one && one->first.g > one->first.r && one->second.g == one->first.g,
+         "a picture of one colour repeats it");
+  expect(!gpu2d::image::swatchOf(Bitmap{}), "no pixels, no swatch");
+}
+
 } // namespace
 
 int main() {
@@ -137,6 +163,7 @@ int main() {
   jpegDecodesFromFile(scratch.path());
   refusesGarbage(scratch.path());
   resizes();
+  swatchNamesTheColours();
   std::printf("image: all checks passed\n");
   return 0;
 }

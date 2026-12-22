@@ -41,6 +41,8 @@ struct Mark {
   std::function<void(Painter &, const Rect &, Colour)> paint;
   /// The same for two marks that draw alike, as an icon's number or name.
   std::uint64_t identity{};
+  /// The colour of a rounded square it stands on, itself white; none draws it bare in the ink.
+  Colour chip{none};
 
   explicit operator bool() const noexcept {
     return static_cast<bool>(paint);
@@ -279,6 +281,12 @@ public:
   void arrange(LayoutContext &context, const Rect &frame) override;
   [[nodiscard]] bool focusable() const override;
   [[nodiscard]] float cornerRadius(const Theme &theme) const override;
+  [[nodiscard]] bool drawsFocus(const Theme &theme) const override {
+    return theme.fillsFocus();
+  }
+  [[nodiscard]] bool isRow() const override {
+    return true;
+  }
   bool act(Action action, ActContext &context) override;
   [[nodiscard]] std::vector<Hint> hints() const override;
   void paint(Painter &painter) const override;
@@ -305,6 +313,10 @@ protected:
   [[nodiscard]] float endRoom(LayoutContext &context, float width) const;
   /// Draws the end's control in `area`.
   virtual void paintTrailing(Painter &painter, const Rect &area) const;
+  /// Whether it has the focus on the screen being painted.
+  [[nodiscard]] bool focusedIn(const Painter &painter) const noexcept {
+    return !id().empty() && painter.focused == id();
+  }
   [[nodiscard]] bool interactive() const noexcept {
     return !disabled_;
   }
@@ -317,6 +329,7 @@ protected:
   }
 
 private:
+  void paintGround(const Painter &painter, bool focused) const;
   /// The leading icon's square and the gap after it; nothing without one.
   [[nodiscard]] float leadRoom(const Theme &theme) const noexcept;
 
@@ -571,7 +584,7 @@ private:
   std::optional<float> fraction_;
 };
 
-/// A scrolled column of rows.
+/// A scrolled column of rows, joined where they meet (`Column::join`).
 class List : public ScrollView {
 public:
   List(std::string id, float spacingDp);
