@@ -224,7 +224,7 @@ public:
                    Colour colour) override {
     text_.draw(canvas, label, topLeft, TextStyle{.size = size, .outline = outline}, colour);
   }
-  void print(Fingerprint & /*out*/) const override {
+  void print(gpu2d::Fingerprint & /*out*/) const override {
   }
 
 private:
