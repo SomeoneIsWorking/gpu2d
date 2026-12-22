@@ -383,8 +383,8 @@ void Navigator::paintChrome(Canvas &canvas, const Screen &chrome) {
       continue;
     }
     const ViewState &view = chrome.view();
-    Painter painter{canvas,       theme_, text_, prompts_,  view.focused,
-                    view.hovered, now_,   1.0f,  viewport_, touch_};
+    Painter painter{canvas, theme_,    text_,  prompts_, view.focused, view.hovered, now_,
+                    1.0f,   viewport_, touch_, false,    viewport_,    safe_};
     entry.root->paint(painter);
   }
 }
@@ -598,9 +598,9 @@ void Navigator::paintEntry(Canvas &canvas, const Entry &entry, bool top) {
   const float presence = std::clamp(entry.presence.value(now_), 0.0f, 1.0f);
   const bool overlay = entry.screen->overlay();
   const ViewState &state = entry.screen->view();
-  Painter painter{canvas,        theme_,        text_, prompts_,
-                  state.focused, state.hovered, now_,  easeOut(presence),
-                  viewport_,     touch_};
+  Painter painter{
+      canvas,    theme_, text_, prompts_,  state.focused, state.hovered, now_, easeOut(presence),
+      viewport_, touch_, false, viewport_, safe_};
   if (overlay) {
     entry.screen->paintBackdrop(painter, viewport_);
   }

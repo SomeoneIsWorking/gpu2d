@@ -431,7 +431,8 @@ void Card::paint(Painter &painter) const {
 }
 
 void Backdrop::paint(Painter &painter) const {
-  paintGround(painter.canvas, frame_, Ground::of(painter.theme.colours), painter.alpha);
+  paintGround(painter.canvas, painter.bled(frame_), Ground::of(painter.theme.colours),
+              painter.alpha);
   paintChildren(painter);
 }
 

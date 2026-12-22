@@ -1,6 +1,7 @@
 #include "gpu2d/ui/widget.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <typeinfo>
 
 namespace gpu2d::ui {
@@ -30,6 +31,18 @@ bool ViewState::settled() const noexcept {
   return std::ranges::all_of(scrolls_, [](const auto &entry) {
     return entry.second.offset.settled();
   });
+}
+
+Rect bled(const Rect &area, const Rect &window, const Insets &safe) noexcept {
+  const auto on = [](float edge, float line) {
+    return std::abs(edge - line) < 0.5f;
+  };
+  const float left = on(area.x, window.x + safe.left) ? window.x : area.x;
+  const float top = on(area.y, window.y + safe.top) ? window.y : area.y;
+  const float right = on(area.right(), window.right() - safe.right) ? window.right() : area.right();
+  const float bottom =
+      on(area.bottom(), window.bottom() - safe.bottom) ? window.bottom() : area.bottom();
+  return Rect{left, top, right - left, bottom - top};
 }
 
 void Painter::label(std::string_view words, Point start, float sizeDp, Colour colour) const {

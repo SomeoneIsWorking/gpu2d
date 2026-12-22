@@ -309,6 +309,20 @@ void spatialFocusTouchingIsNotOverlapping() {
          "a box mostly level is straight ahead");
 }
 
+void groundReachesTheGlass() {
+  const Rect window{0.0f, 0.0f, 1920.0f, 1080.0f};
+  const ui::Insets safe{96.0f, 54.0f, 96.0f, 54.0f};
+  const Rect page = ui::bled({96.0f, 54.0f, 1728.0f, 972.0f}, window, safe);
+  expect(page.x == 0.0f && page.y == 0.0f && page.width == 1920.0f && page.height == 1080.0f,
+         "a page's ground fills the window");
+  const Rect side = ui::bled({96.0f, 54.0f, 600.0f, 972.0f}, window, safe);
+  expect(side.x == 0.0f && side.right() == 696.0f && side.bottom() == 1080.0f,
+         "a side panel's keeps the edge that stands inside");
+  const Rect card = ui::bled({500.0f, 300.0f, 400.0f, 200.0f}, window, safe);
+  expect(card.x == 500.0f && card.y == 300.0f && card.width == 400.0f && card.height == 200.0f,
+         "one that touches no edge stays");
+}
+
 } // namespace
 
 void rowAtItsThresholdStaysBeside() {
@@ -332,6 +346,7 @@ int main() {
   groupedRowsMeet();
   leftOutColoursFallBack();
   groundWashesFromItsCorners();
+  groundReachesTheGlass();
   rowGivesFixedNaturalThenGrowing();
   narrowRowStacks();
   rowAtItsThresholdStaysBeside();

@@ -142,6 +142,10 @@ struct PrintContext {
 };
 
 /// What painting reads and draws on.
+/// `area` with each edge that lies on the safe area's, `safe` in from `window`'s, moved out to the
+/// window's, so that a ground does not end short of the glass.
+[[nodiscard]] Rect bled(const Rect &area, const Rect &window, const Insets &safe) noexcept;
+
 struct Painter {
   Canvas &canvas;
   const Theme &theme;
@@ -160,6 +164,14 @@ struct Painter {
   bool touch{false};
   /// What is painted stands on a card.
   bool onCard{false};
+  /// The window, and how far in from its edges the screens lay out (`Navigator::layout`).
+  Rect window{};
+  Insets safe{};
+
+  /// What a ground laid out as `area` fills (`gpu2d::ui::bled`).
+  [[nodiscard]] Rect bled(const Rect &area) const noexcept {
+    return ui::bled(area, window, safe);
+  }
 
   [[nodiscard]] Colour fade(Colour colour) const noexcept {
     return faded(colour, alpha);
