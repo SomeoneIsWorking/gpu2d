@@ -255,6 +255,22 @@ void hintsComeFromTheFocusedWidget() {
          "the row's A prompt, then the screen's Back");
 }
 
+void hintsWithoutAControlAreKeptApart() {
+  test::Rig rig;
+  rig.prompts.more = ui::Hint{{Action::Accept}, "Hold for more"};
+  rig.navigator.push(std::make_unique<Pages>());
+  rig.frame();
+  rig.navigator.focus("row0");
+  expect(rig.navigator.hints().size() == 2 && rig.navigator.unboundHints().empty(),
+         "with a control for each there is nothing more to lead to");
+  rig.prompts.unbound = {Action::Back};
+  const std::vector<ui::Hint> shown = rig.navigator.hints();
+  expect(shown.size() == 2 && shown[0].label == "Select" && shown[1].label == "Hold for more",
+         "one without a control gives way to the hint that leads to it");
+  const std::vector<ui::Hint> left = rig.navigator.unboundHints();
+  expect(left.size() == 1 && left[0].keys.front() == Action::Back, "and is told apart");
+}
+
 void dialogsConfirmAndCallbacksPushSafely() {
   test::Rig rig;
   auto owned = std::make_unique<Pages>();
@@ -726,6 +742,7 @@ int main() {
   shouldersStepTheTabsFromAnywhere();
   pointerHoversPressesAndScrolls();
   hintsComeFromTheFocusedWidget();
+  hintsWithoutAControlAreKeptApart();
   dialogsConfirmAndCallbacksPushSafely();
   closeFromTakesTheScreensAbove();
   ringFollowsTheFocus();

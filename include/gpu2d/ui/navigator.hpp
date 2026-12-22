@@ -156,6 +156,9 @@ public:
   void edit(bool on);
   /// The top screen's prompts: the focused widget's, then the screen's.
   [[nodiscard]] std::vector<Hint> hints();
+  /// Those of its prompts the device in use has no control for (`Prompts::bound`), which `hints`
+  /// leaves out.
+  [[nodiscard]] std::vector<Hint> unboundHints();
 
   /// The focused widget on the top screen; empty when none.
   [[nodiscard]] std::string focused() const;
@@ -270,8 +273,13 @@ private:
   void paintLayer(Canvas &canvas, bool overlays);
   /// Shows the top screen's prompts on every open screen's hint bar.
   void placeHints();
+  /// Prompts the device in use has a control for, and those it has not.
+  struct Hints {
+    std::vector<Hint> shown;
+    std::vector<Hint> unbound;
+  };
   /// `entry`'s prompts: its focused widget's, then the screen's not already given.
-  [[nodiscard]] std::vector<Hint> hintsOf(const Entry &entry) const;
+  [[nodiscard]] Hints hintsOf(const Entry &entry) const;
 
   Typesetter &text_;
   Prompts &prompts_;

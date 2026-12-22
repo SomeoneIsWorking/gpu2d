@@ -3,6 +3,7 @@
 #pragma once
 
 #include <algorithm>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -38,13 +39,20 @@ public:
             Colour /*ink*/) override {
   }
   [[nodiscard]] bool bound(ui::Action action, bool typing) override {
-    return !typing || std::ranges::find(unboundWhileTyping, action) == unboundWhileTyping.end();
+    return std::ranges::find(unbound, action) == unbound.end() &&
+           (!typing || std::ranges::find(unboundWhileTyping, action) == unboundWhileTyping.end());
+  }
+  [[nodiscard]] std::optional<ui::Hint> rest() const override {
+    return more;
   }
   void print(Fingerprint & /*out*/) const override {
   }
 
   /// The actions a device has no control for while a field is typed into, as a keyboard's.
   std::vector<ui::Action> unboundWhileTyping;
+  /// Those it never has a control for, as a remote's, and what leads to them.
+  std::vector<ui::Action> unbound;
+  std::optional<ui::Hint> more;
 };
 
 /// A navigator over the fakes at 1 px per dp in a 1280 x 800 viewport, counting its sounds.

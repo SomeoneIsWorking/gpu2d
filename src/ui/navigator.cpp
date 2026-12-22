@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
+#include <optional>
 #include <utility>
 
 #include "gpu2d/ui/focus.hpp"
@@ -501,8 +503,9 @@ Navigator::Entry *Navigator::fresh() {
   return &stack_.back();
 }
 
-std::vector<Hint> Navigator::hintsOf(const Entry &entry) const {
-  std::vector<Hint> shown;
+Navigator::Hints Navigator::hintsOf(const Entry &entry) const {
+  Hints hints;
+  std::vector<Hint> &shown = hints.shown;
   const Widget *focused = findIn(*entry.root, entry.screen->view().focused);
   if (focused != nullptr) {
     shown = focused->hints();
@@ -516,12 +519,20 @@ std::vector<Hint> Navigator::hintsOf(const Entry &entry) const {
     }
   }
   const bool typing = focused != nullptr && focused->takesText();
-  std::erase_if(shown, [this, typing](const Hint &hint) {
-    return std::ranges::any_of(hint.keys, [this, typing](Action key) {
-      return !prompts_.bound(key, typing);
+  const auto unbound = std::ranges::stable_partition(shown, [this, typing](const Hint &hint) {
+    return std::ranges::all_of(hint.keys, [this, typing](Action key) {
+      return prompts_.bound(key, typing);
     });
   });
-  return shown;
+  hints.unbound.assign(std::make_move_iterator(unbound.begin()),
+                       std::make_move_iterator(unbound.end()));
+  shown.erase(unbound.begin(), unbound.end());
+  if (!hints.unbound.empty()) {
+    if (std::optional<Hint> rest = prompts_.rest()) {
+      shown.push_back(std::move(*rest));
+    }
+  }
+  return hints;
 }
 
 void Navigator::placeHints() {
@@ -530,7 +541,7 @@ void Navigator::placeHints() {
   }
   // A bar shows what the top screen's focus does, though it belongs to a screen under it; when
   // the top screen has a bar of its own, the bars under it, dimmed and partly covered, stay empty.
-  const std::vector<Hint> shown = hintsOf(stack_.back());
+  const std::vector<Hint> shown = hintsOf(stack_.back()).shown;
   std::vector<HintBar *> own;
   findBars(*stack_.back().root, own);
   std::vector<HintBar *> under;
@@ -1481,7 +1492,12 @@ void Navigator::applyEdit(Entry &entry, bool on) {
 
 std::vector<Hint> Navigator::hints() {
   const Entry *entry = fresh();
-  return entry == nullptr ? std::vector<Hint>{} : hintsOf(*entry);
+  return entry == nullptr ? std::vector<Hint>{} : hintsOf(*entry).shown;
+}
+
+std::vector<Hint> Navigator::unboundHints() {
+  const Entry *entry = fresh();
+  return entry == nullptr ? std::vector<Hint>{} : hintsOf(*entry).unbound;
 }
 
 std::string Navigator::focused() const {

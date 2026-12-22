@@ -2,6 +2,7 @@
 // controller glyphs. Sizes are ems in pixels.
 #pragma once
 
+#include <optional>
 #include <string_view>
 
 #include "gpu2d/canvas.hpp"
@@ -59,6 +60,11 @@ public:
   /// the focus, which may take keys for typing. A hint naming an unbound action is not shown.
   [[nodiscard]] virtual bool bound(Action /*action*/, bool /*typing*/) {
     return true;
+  }
+  /// The hint that leads to the hints left out as unbound (`Navigator::unboundHints`), shown after
+  /// the others while there are any; nothing for a device that has no way to them.
+  [[nodiscard]] virtual std::optional<Hint> rest() const {
+    return std::nullopt;
   }
   /// Adds what the glyphs look like now (the device whose buttons they show).
   virtual void print(Fingerprint &out) const = 0;
