@@ -87,6 +87,8 @@ SDL_GPUGraphicsPipeline *PipelineSet::get(SDL_GPUTextureFormat format, BlendMode
   info.vertex_input_state.num_vertex_buffers = static_cast<Uint32>(buffers_.size());
   info.vertex_input_state.vertex_attributes = attributes_.data();
   info.vertex_input_state.num_vertex_attributes = static_cast<Uint32>(attributes_.size());
+  // Without the depth clamp feature SDL takes no pipeline that turns clipping off.
+  info.rasterizer_state.enable_depth_clip = true;
   info.target_info.color_target_descriptions = &target;
   info.target_info.num_color_targets = 1;
   PipelineHandle pipeline{device_, SDL_CreateGPUGraphicsPipeline(device_, &info)};

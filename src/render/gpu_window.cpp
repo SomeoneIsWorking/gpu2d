@@ -43,6 +43,14 @@ SDL_GPUDevice *openDevice(bool dmabuf) {
                          (formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0);
   SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN,
                          (formats & SDL_GPU_SHADERFORMAT_MSL) != 0);
+  // Device features SDL asks for by default and gpu2d draws without; some Android GPUs lack one.
+  for (const char *feature :
+       {SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN,
+        SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN,
+        SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN,
+        SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN}) {
+    SDL_SetBooleanProperty(props, feature, false);
+  }
 #ifdef GPU2D_DMABUF_IMPORT
   std::array<const char *, dmabufExtensions.size()> names = dmabufExtensions;
   SDL_GPUVulkanOptions options{};
