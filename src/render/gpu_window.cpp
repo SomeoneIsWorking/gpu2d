@@ -32,9 +32,9 @@ constexpr std::array<const char *, 4> dmabufExtensions{
     "VK_EXT_image_drm_format_modifier", "VK_EXT_queue_family_foreign"};
 #endif
 
-/// A device of gpuDriver taking gpu2d's shader formats; with `dmabuf`, one that can also import
-/// DMA-BUFs, or none where the driver cannot.
-SDL_GPUDevice *openDevice(bool dmabuf) {
+/// A device of gpuDriver taking gpu2d's shader formats; with `importing`, one that can also import
+/// pictures, or none where SDL or the driver cannot.
+SDL_GPUDevice *openDevice([[maybe_unused]] bool importing) {
   const SDL_PropertiesID props = SDL_CreateProperties();
   const SDL_GPUShaderFormat formats = builtShaderFormats();
   SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, gpuDriver);
@@ -61,11 +61,12 @@ SDL_GPUDevice *openDevice(bool dmabuf) {
   options.vulkan_api_version = vulkan12;
   options.device_extension_count = static_cast<Uint32>(names.size());
   options.device_extension_names = names.data();
-  if (dmabuf) {
+  if (importing) {
     SDL_SetPointerProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER, &options);
   }
-#else
-  if (dmabuf) {
+#elif !defined(__APPLE__) || !defined(SDL_PROP_GPU_TEXTURE_CREATE_METAL_IOSURFACE_POINTER)
+  // Metal wraps an IOSurface on any device, given an SDL that asks it to.
+  if (importing) {
     SDL_DestroyProperties(props);
     return nullptr;
   }

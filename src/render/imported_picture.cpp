@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <SDL3/SDL_properties.h>
@@ -33,11 +34,9 @@ constexpr std::string_view fragmentMsl{
 #endif
 };
 
-/// `plane` as a sampled `width` x `height` texture of `format`, its memory the DMA-BUF's.
-TextureHandle wrap(SDL_GPUDevice &device, const DmabufPlane &plane, SDL_GPUTextureFormat format,
-                   int width, int height) {
+/// Names `plane` in a texture's creation properties; throws GpuError where SDL wraps none.
+void describe(SDL_PropertiesID props, const DmabufPlane &plane) {
 #ifdef SDL_PROP_GPU_TEXTURE_CREATE_VULKAN_DMABUF_FD_NUMBER
-  const SDL_PropertiesID props = SDL_CreateProperties();
   SDL_SetNumberProperty(props, SDL_PROP_GPU_TEXTURE_CREATE_VULKAN_DMABUF_FD_NUMBER, plane.fd);
   SDL_SetNumberProperty(props, SDL_PROP_GPU_TEXTURE_CREATE_VULKAN_DMABUF_OFFSET_NUMBER,
                         static_cast<Sint64>(plane.offset));
@@ -45,6 +44,54 @@ TextureHandle wrap(SDL_GPUDevice &device, const DmabufPlane &plane, SDL_GPUTextu
                         static_cast<Sint64>(plane.pitch));
   SDL_SetNumberProperty(props, SDL_PROP_GPU_TEXTURE_CREATE_VULKAN_DMABUF_MODIFIER_NUMBER,
                         static_cast<Sint64>(plane.modifier));
+#else
+  static_cast<void>(props);
+  static_cast<void>(plane);
+  throw GpuError{"this SDL wraps no DMA-BUF"};
+#endif
+}
+
+void describe(SDL_PropertiesID props, const IosurfacePlane &plane) {
+#ifdef SDL_PROP_GPU_TEXTURE_CREATE_METAL_IOSURFACE_POINTER
+  SDL_SetPointerProperty(props, SDL_PROP_GPU_TEXTURE_CREATE_METAL_IOSURFACE_POINTER, plane.surface);
+  SDL_SetNumberProperty(props, SDL_PROP_GPU_TEXTURE_CREATE_METAL_IOSURFACE_PLANE_NUMBER,
+                        plane.index);
+#else
+  static_cast<void>(props);
+  static_cast<void>(plane);
+  throw GpuError{"this SDL wraps no IOSurface"};
+#endif
+}
+
+/// SDL properties, destroyed with this.
+class Properties {
+public:
+  Properties() = default;
+  ~Properties() {
+    SDL_DestroyProperties(id_);
+  }
+  Properties(const Properties &) = delete;
+  Properties &operator=(const Properties &) = delete;
+  Properties(Properties &&) = delete;
+  Properties &operator=(Properties &&) = delete;
+
+  [[nodiscard]] SDL_PropertiesID id() const noexcept {
+    return id_;
+  }
+
+private:
+  SDL_PropertiesID id_{SDL_CreateProperties()};
+};
+
+/// `plane` as a sampled `width` x `height` texture of `format`, in the memory it lies in.
+TextureHandle wrap(SDL_GPUDevice &device, const ImportedPlane &plane, SDL_GPUTextureFormat format,
+                   int width, int height) {
+  const Properties props;
+  std::visit(
+      [&props](const auto &held) {
+        describe(props.id(), held);
+      },
+      plane);
   SDL_GPUTextureCreateInfo info{};
   info.type = SDL_GPU_TEXTURETYPE_2D;
   info.format = format;
@@ -53,21 +100,12 @@ TextureHandle wrap(SDL_GPUDevice &device, const DmabufPlane &plane, SDL_GPUTextu
   info.height = static_cast<Uint32>(height);
   info.layer_count_or_depth = 1;
   info.num_levels = 1;
-  info.props = props;
+  info.props = props.id();
   TextureHandle texture{&device, SDL_CreateGPUTexture(&device, &info)};
-  SDL_DestroyProperties(props);
   if (!texture) {
-    throw GpuError{"cannot wrap a DMA-BUF plane"};
+    throw GpuError{"cannot wrap a picture's plane"};
   }
   return texture;
-#else
-  static_cast<void>(device);
-  static_cast<void>(plane);
-  static_cast<void>(format);
-  static_cast<void>(width);
-  static_cast<void>(height);
-  throw GpuError{"this SDL wraps no DMA-BUF"};
-#endif
 }
 
 SamplerHandle nearestSampler(SDL_GPUDevice &device) {

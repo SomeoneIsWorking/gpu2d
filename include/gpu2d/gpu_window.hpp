@@ -77,8 +77,8 @@ public:
   }
   /// The X11 window id, for window properties such as Gamescope's overlay; 0 outside X11.
   [[nodiscard]] std::uint64_t x11Window() const;
-  /// Whether the device wraps DMA-BUFs as textures (`ImportedPicture`): Linux's Vulkan, with an SDL
-  /// and a driver that can.
+  /// Whether the device wraps other memory as textures (`ImportedPicture`): DMA-BUFs on Linux's
+  /// Vulkan, IOSurfaces on Metal, with an SDL and a driver that can.
   [[nodiscard]] bool importsPictures() const noexcept {
     return importsPictures_;
   }

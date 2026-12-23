@@ -1,14 +1,16 @@
-// imported_picture — a picture that lies in DMA-BUFs, sampled where it lies and drawn into an RGBA
-// target on the GPU, with no copy through the CPU: a 4:2:0 picture with interleaved chroma (NV12's
-// layout), such as a hardware video decoder's, or one RGBA plane, such as another device's. Each
-// picture's planes are wrapped for one draw and its owner kept until the GPU has read them. Only a
-// device `GpuWindow` opened with `importsPictures` can.
+// imported_picture — a picture that lies in DMA-BUFs (Linux) or an IOSurface (Apple systems),
+// sampled where it lies and drawn into an RGBA target on the GPU, with no copy through the CPU: a
+// 4:2:0 picture with interleaved chroma (NV12's layout), such as a hardware video decoder's, or one
+// RGBA plane, such as another device's. Each picture's planes are wrapped for one draw and its
+// owner kept until the GPU has read them. Only a device `GpuWindow` opened with `importsPictures`
+// can.
 #pragma once
 
 #include <cstdint>
 #include <deque>
 #include <memory>
 #include <optional>
+#include <variant>
 
 #include <SDL3/SDL_gpu.h>
 
@@ -31,24 +33,33 @@ struct DmabufPlane {
   std::uint64_t modifier{};
 };
 
+/// One plane of a picture in an IOSurface, its size and row bytes the surface's own.
+struct IosurfacePlane {
+  /// An `IOSurfaceRef`, borrowed: the picture's owner keeps it.
+  void *surface{};
+  std::uint32_t index{};
+};
+
+using ImportedPlane = std::variant<DmabufPlane, IosurfacePlane>;
+
 /// A `width` x `height` picture (both even): luma one byte a sample, then chroma at half the size
 /// each way, two bytes a sample (Cb, then Cr).
 struct ImportedYcbcr {
-  DmabufPlane luma;
-  DmabufPlane chroma;
+  ImportedPlane luma;
+  ImportedPlane chroma;
   int width{};
   int height{};
-  /// Keeps the buffers open and their contents unchanged until the GPU has read them.
+  /// Keeps the planes' memory and its contents unchanged until the GPU has read them.
   std::shared_ptr<const void> owner;
 };
 
 /// A `width` x `height` picture of one plane, four bytes a pixel: red, green, blue, alpha. Its
-/// writer left it in Vulkan's GENERAL layout, released to the foreign queue family.
+/// writer left a DMA-BUF in Vulkan's GENERAL layout, released to the foreign queue family.
 struct ImportedRgba {
-  DmabufPlane plane;
+  ImportedPlane plane;
   int width{};
   int height{};
-  /// Keeps the buffer open and its contents unchanged until the GPU has read it.
+  /// Keeps the plane's memory and its contents unchanged until the GPU has read it.
   std::shared_ptr<const void> owner;
 };
 
