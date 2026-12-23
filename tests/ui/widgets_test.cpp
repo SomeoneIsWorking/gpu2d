@@ -499,7 +499,7 @@ public:
                              [this](std::string typed) {
                                text = std::move(typed);
                              })
-        .onPaste([this](std::string pasted) {
+        .onPaste([this](const std::string &pasted) {
           text = "whole:" + pasted;
         });
     root->add<ui::Button>("ok", "OK", [] {
@@ -686,7 +686,7 @@ void anotherIconPrintsAnew() {
     item.leading(ui::Mark{[](ui::Painter & /*painter*/, const Rect & /*box*/, Colour /*ink*/) {
                           },
                           icon});
-    item.measure(context, 400.0f);
+    static_cast<void>(item.measure(context, 400.0f));
     item.arrange(context, Rect{0.0f, 0.0f, 400.0f, 48.0f});
     Fingerprint out;
     ui::PrintContext printing{out, 0.0, {}};
@@ -695,6 +695,27 @@ void anotherIconPrintsAnew() {
   };
   expect(print(1) == print(1), "a row with the same icon prints alike");
   expect(print(1) != print(2), "a row with another icon and the same words prints anew");
+}
+
+void aLongSubtitleTakesASecondLine() {
+  test::FakeText text;
+  ui::Theme theme;
+  ui::ViewState state;
+  ui::LayoutContext context{theme, text, state, 0.0};
+  const auto height = [&context](std::string subtitle) {
+    ui::Item item{"row", ui::Item::Text{"Keep awake", std::move(subtitle)}};
+    return item.measure(context, 400.0f).height;
+  };
+  const float one = height("The screen dims");
+  const std::string long1 = "The machine does not sleep by itself and the screen still dims and "
+                            "turns off when nobody touches it";
+  expect(one == theme.px(theme.spacing.rowHeight), "a subtitle that fits leaves the row's height");
+  expect(height(long1) == one + text.lineHeight(theme.px(theme.type.caption)),
+         "a longer one makes the row a line taller");
+  expect(height(long1 + long1) == height(long1), "two lines are the most");
+  ui::Item fixed{"row", ui::Item::Text{"Keep awake", long1}};
+  fixed.fixHeight(60.0f);
+  expect(fixed.measure(context, 400.0f).height == theme.px(60.0f), "a fixed height stands");
 }
 
 void fittedAroundKeepsAPlaceInView() {
@@ -804,6 +825,7 @@ int main() {
   rightClickPastesAndOwnerCanTakeIt();
   caretMovesWhileEditing();
   aValueTakesWhatTheWordsLeave();
+  aLongSubtitleTakesASecondLine();
   fittedAroundKeepsAPlaceInView();
   valueThatSetsTheEndShowsWhole();
   toastComesAndGoes();

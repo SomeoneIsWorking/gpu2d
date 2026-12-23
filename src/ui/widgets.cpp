@@ -481,9 +481,34 @@ void TextField::paint(Painter &painter) const {
 
 Size Item::measure(LayoutContext &context, float maxWidth) {
   const Theme &theme = context.theme;
-  const float height =
-      text_.subtitle.empty() ? theme.spacing.compactRowHeight : theme.spacing.rowHeight;
-  return Size{maxWidth, theme.px(fixedHeight().value_or(height))};
+  if (fixedHeight() || text_.subtitle.empty()) {
+    return Size{maxWidth, theme.px(fixedHeight().value_or(theme.spacing.compactRowHeight))};
+  }
+  const float inner = maxWidth - 2.0f * theme.px(theme.spacing.pad);
+  const float size = theme.px(theme.type.caption);
+  const float room = wordsRoom(context, inner, trailingWidth(context, inner));
+  const bool second = context.text.measure(text_.subtitle, size) > room;
+  return Size{maxWidth,
+              theme.px(theme.spacing.rowHeight) + (second ? context.text.lineHeight(size) : 0.0f)};
+}
+
+float Item::chipWidth(LayoutContext &context, float room) const {
+  const Theme &theme = context.theme;
+  const float widest = std::min(theme.px(chipMaxWidthDp), room * 0.5f);
+  const float inset = theme.px(theme.spacing.gap * 1.5f);
+  const float size = theme.px(theme.type.caption);
+  const std::string shown =
+      fitted(context.text, chip_, std::max(0.0f, widest - 2.0f * inset), size);
+  return context.text.measure(shown, size) + 2.0f * inset;
+}
+
+float Item::wordsRoom(LayoutContext &context, float width, float end) const {
+  const Theme &theme = context.theme;
+  const float endGap = end > 0.0f ? theme.px(theme.spacing.pad) : 0.0f;
+  const float room = std::max(0.0f, width - end - endGap - leadRoom(theme));
+  return chip_.empty()
+             ? room
+             : std::max(0.0f, room - chipWidth(context, room) - theme.px(theme.spacing.gap * 2.0f));
 }
 
 float Item::trailingWidth(LayoutContext &context, float width) {
@@ -526,27 +551,38 @@ void Item::arrange(LayoutContext &context, const Rect &frame) {
   const float end = trailingWidth(context, inner);
   const float endGap = end > 0.0f ? theme.px(theme.spacing.pad) : 0.0f;
   trailing_ = Rect{frame.right() - pad - end, frame.y, end, frame.height};
-  float room = std::max(0.0f, inner - end - endGap - leadRoom(theme));
+  const float room = wordsRoom(context, inner, end);
   chipBox_ = Rect{};
   chipShown_.clear();
   if (!chip_.empty()) {
     const float size = theme.px(theme.type.caption);
     const float inset = theme.px(theme.spacing.gap * 1.5f);
-    const float widest = std::min(theme.px(chipMaxWidthDp), room * 0.5f);
-    chipShown_ = fitted(context.text, chip_, std::max(0.0f, widest - 2.0f * inset), size);
-    const float width = context.text.measure(chipShown_, size) + 2.0f * inset;
+    const float width = chipWidth(context, std::max(0.0f, inner - end - endGap - leadRoom(theme)));
+    chipShown_ = fitted(context.text, chip_, width - 2.0f * inset, size);
     const float height = theme.px(chipHeightDp);
     const float right =
         end > 0.0f ? trailing_.x - theme.px(theme.spacing.gap * 2.0f) : frame.right() - pad;
     chipBox_ = Rect{right - width, frame.y + (frame.height - height) * 0.5f, width, height};
-    room = std::max(0.0f, room - width - theme.px(theme.spacing.gap * 2.0f));
   }
   // Compared as the sum an end sized from the title was, so float rounding never cuts that title.
   const float title = context.text.measure(text_.title, theme.px(theme.type.body));
   titleShown_ = chip_.empty() && inner - leadRoom(theme) - title - endGap >= end
                     ? text_.title
                     : fitted(context.text, text_.title, room, theme.px(theme.type.body));
-  subtitleShown_ = fitted(context.text, text_.subtitle, room, theme.px(theme.type.caption));
+  const float caption = theme.px(theme.type.caption);
+  subtitleShown_ = fitted(context.text, text_.subtitle, room, caption);
+  subtitleRest_.clear();
+  if (!fixedHeight() && context.text.measure(text_.subtitle, caption) > room) {
+    const std::vector<std::string> lines = wrapped(context.text, text_.subtitle, room, caption);
+    if (lines.size() > 1) {
+      std::string rest = lines[1];
+      for (std::size_t i = 2; i < lines.size(); ++i) {
+        rest += " " + lines[i];
+      }
+      subtitleShown_ = lines.front();
+      subtitleRest_ = fitted(context.text, rest, room, caption);
+    }
+  }
   valueShown_ = fittedBeside(context.text, value_, end, opens_ ? chevronZone(theme) : 0.0f,
                              theme.px(theme.type.value));
 }
@@ -672,9 +708,12 @@ void Item::paint(Painter &painter) const {
     const float title = painter.text.lineHeight(painter.px(theme.type.body));
     const float subtitle = painter.text.lineHeight(painter.px(theme.type.caption));
     const float gap = painter.px(2.0f);
-    const float top = centreY - (title + gap + subtitle) * 0.5f;
+    const float lines = subtitleRest_.empty() ? 1.0f : 2.0f;
+    const float top = centreY - (title + gap + subtitle * lines) * 0.5f;
     painter.label(titleShown_, Point{x, top + title * 0.5f}, theme.type.body, ink.words);
     painter.label(subtitleShown_, Point{x, top + title + gap + subtitle * 0.5f}, theme.type.caption,
+                  ink.detail);
+    painter.label(subtitleRest_, Point{x, top + title + gap + subtitle * 1.5f}, theme.type.caption,
                   ink.detail);
   }
   if (!chipShown_.empty()) {
@@ -1528,7 +1567,8 @@ void TextField::print(PrintContext &context) const {
 }
 
 void Item::print(PrintContext &context) const {
-  for (const std::string *shown : {&titleShown_, &subtitleShown_, &valueShown_, &chipShown_}) {
+  for (const std::string *shown :
+       {&titleShown_, &subtitleShown_, &subtitleRest_, &valueShown_, &chipShown_}) {
     context.out.add(std::string_view{*shown});
   }
   context.out.add(chipBox_);

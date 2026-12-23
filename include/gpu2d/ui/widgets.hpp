@@ -332,6 +332,10 @@ private:
   void paintGround(const Painter &painter, bool focused) const;
   /// The leading icon's square and the gap after it; nothing without one.
   [[nodiscard]] float leadRoom(const Theme &theme) const noexcept;
+  /// How wide the chip is when it shares `room` with the words.
+  [[nodiscard]] float chipWidth(LayoutContext &context, float room) const;
+  /// What the end, `end` wide, and the chip leave of `width` for the title and subtitle.
+  [[nodiscard]] float wordsRoom(LayoutContext &context, float width, float end) const;
 
   Text text_;
   std::string value_;
@@ -362,6 +366,8 @@ private:
   /// The title and subtitle fitted to the room left of the end.
   std::string titleShown_;
   std::string subtitleShown_;
+  /// The subtitle's second line, where one does not hold it.
+  std::string subtitleRest_;
   std::string valueShown_;
 };
 
