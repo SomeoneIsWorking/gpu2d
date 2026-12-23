@@ -103,7 +103,7 @@ struct TypeScale {
 };
 
 /// How rows show their edges and their focus.
-enum class RowLook : std::uint32_t {
+enum class RowLook : std::uint8_t {
   /// Each on a fill of its own; the focused one lighter, in the ring.
   Separate,
   /// Flat on their card with lines between; the focused one filled with `focusFill`.
