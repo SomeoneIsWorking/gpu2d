@@ -73,6 +73,16 @@ void fittingKeepsCharactersWhole() {
   const std::vector<std::string> paragraphs = ui::wrapped(text, "one two\n\nthree", 50.0f, 10.0f);
   expect(paragraphs == std::vector<std::string>{"one two", "", "three"},
          "a line break starts a line, and an empty line between paragraphs is kept");
+  // A stand-in measures bytes or characters; three characters fit here in either case.
+  const std::string_view kana = "\u30BC\u30EB\u30C0\u306E\u4F1D\u8AAC";
+  const float three = text.measure(kana.substr(0, 9), 10.0f);
+  expect(ui::broken(text, kana, three, 10.0f) ==
+             std::vector<std::string_view>{kana.substr(0, 9), kana.substr(9)},
+         "Chinese and Japanese break between characters");
+  const std::string_view comma = "\u30BC\u30EB\u30C0\u3001\u4F1D";
+  expect(ui::broken(text, comma, three, 10.0f) ==
+             std::vector<std::string_view>{comma.substr(0, 6), comma.substr(6)},
+         "a closing mark starts no line");
 }
 
 void columnStacksAndSharesSpareRoom() {

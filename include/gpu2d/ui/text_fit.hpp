@@ -1,4 +1,4 @@
-// text_fit — words fitted to a width: cut with an ellipsis or wrapped at spaces, never inside a
+// text_fit — words fitted to a width: cut with an ellipsis or broken into lines, never inside a
 // UTF-8 sequence.
 #pragma once
 
@@ -40,7 +40,13 @@ struct FittedAt {
 [[nodiscard]] std::string fittedEnd(Typesetter &typesetter, std::string_view text, float room,
                                     float size);
 
-/// `text` in lines no wider than `room` at `size`, broken at spaces and at each line break; a word
+/// `text` in lines that each take as many words as fit `room` at `size`, broken at spaces and
+/// between Chinese and Japanese characters; a word wider than `room` stands whole on a line of its
+/// own.
+[[nodiscard]] std::vector<std::string_view> broken(Typesetter &typesetter, std::string_view text,
+                                                   float room, float size);
+
+/// `broken` for each paragraph, a line break ending one: no line is wider than `room`, a word
 /// wider than `room` is fitted on a line of its own, and an empty line between breaks is kept.
 [[nodiscard]] std::vector<std::string> wrapped(Typesetter &typesetter, std::string_view text,
                                                float room, float size);
