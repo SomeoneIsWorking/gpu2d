@@ -4,14 +4,17 @@
 // HarfBuzz lays a label out at fractional pen positions and each character is drawn at its own:
 // SDL3_ttf's layout puts every glyph on a whole pixel, which at small sizes swallows a narrow
 // space. A label's layout and a character's glyphs stay cached while every frame measures or draws
-// them. SDL3_ttf reuses a released glyph's atlas cell at once, so they are released only by
-// `retire`, after the frame that last drew them was submitted.
+// them. A character the face lacks is taken from the first fallback that has it. SDL3_ttf reuses a
+// released glyph's atlas cell at once, so they are released only by `retire`, after the frame that
+// last drew them was submitted.
 #pragma once
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -74,8 +77,13 @@ struct GlyphInk {
 
 class Text {
 public:
-  /// Reads `face` and starts the GPU text engine; throws GpuError when either fails.
-  Text(SDL_GPUDevice &device, const std::filesystem::path &face, FaceOptions options = {});
+  /// Names the faces to ask, in order, for a character the face lacks.
+  using Fallbacks = std::function<std::vector<std::filesystem::path>()>;
+
+  /// Reads `face` and starts the GPU text engine; throws GpuError when either fails. `fallbacks` is
+  /// called once, at the first character `face` lacks; one that cannot be read is passed over.
+  Text(SDL_GPUDevice &device, const std::filesystem::path &face, FaceOptions options = {},
+       Fallbacks fallbacks = {});
   ~Text();
   Text(const Text &) = delete;
   Text &operator=(const Text &) = delete;
@@ -112,9 +120,22 @@ private:
   using Font = std::unique_ptr<TTF_Font, FontClose>;
   using ShaperFont = std::unique_ptr<hb_font_t, ShaperFontDestroy>;
 
-  /// One character (a HarfBuzz cluster) of a laid-out label and where its pen stands.
+  /// A face file and what is opened of it.
+  struct Face {
+    std::filesystem::path file;
+    /// A variable face's named instance nearest to bold, counted from 1; 0 for any other face.
+    int instance{};
+    std::unique_ptr<hb_face_t, ShaperFaceDestroy> shaperFace;
+    /// By size in quarter pixels and outline in pixels.
+    std::map<std::pair<int, int>, Font> fonts;
+    std::map<int, ShaperFont> shapers;
+  };
+
+  /// One character (a HarfBuzz cluster) of a laid-out label, the face that has it (an index into
+  /// `faces_`) and where its pen stands.
   struct Placed {
     std::string_view cluster;
+    std::size_t face{};
     float pen{};
   };
   struct Layout {
@@ -136,8 +157,8 @@ private:
     bool drawn{false};
     bool shaped{false};
   };
-  /// Size in quarter pixels, outline in pixels, then the character.
-  using RunKey = std::tuple<int, int, std::string>;
+  /// Face, size in quarter pixels, outline in pixels, then the character.
+  using RunKey = std::tuple<std::size_t, int, int, std::string>;
   /// Size in quarter pixels, letter spacing's bits, then the label.
   using LayoutKey = std::tuple<int, std::uint32_t, std::string>;
   /// A label laid out once; its characters view the key's label.
@@ -146,21 +167,27 @@ private:
     bool used{false};
   };
 
-  [[nodiscard]] TTF_Font *font(float size, int outline = 0);
-  [[nodiscard]] hb_font_t *shaper(float size);
+  /// Opens `file`'s shaping face; none when it cannot be read.
+  [[nodiscard]] static std::optional<Face> open(const std::filesystem::path &file);
+  [[nodiscard]] TTF_Font *font(Face &face, float size, int outline = 0) const;
+  [[nodiscard]] static hb_font_t *shaper(Face &face, float size);
+  /// The first face with `codepoint`; the app's own when none has it.
+  [[nodiscard]] std::size_t faceOf(char32_t codepoint);
   /// `text` laid out, from the cache while a frame used it.
   [[nodiscard]] const Layout &layout(std::string_view text, const TextStyle &style);
   [[nodiscard]] Layout shape(std::string_view text, const TextStyle &style);
-  [[nodiscard]] Run &run(std::string_view cluster, float size, int outline);
+  /// Adds `text` from byte `start` up to `end`, all of one face, to `out`, its pen at the advance
+  /// so far.
+  void shapeSpan(std::string_view text, std::size_t start, std::size_t end, std::size_t face,
+                 const TextStyle &style, Layout &out);
+  [[nodiscard]] Run &run(const Placed &character, float size, int outline);
 
-  std::filesystem::path face_;
   FaceOptions options_;
+  Fallbacks fallbacks_;
   bool ttfUp_{false};
   TTF_TextEngine *engine_{};
-  std::unique_ptr<hb_face_t, ShaperFaceDestroy> shaperFace_;
-  /// By size in quarter pixels and outline in pixels.
-  std::map<std::pair<int, int>, Font> fonts_;
-  std::map<int, ShaperFont> shapers_;
+  /// The app's own face, then the fallbacks once asked for.
+  std::vector<Face> faces_;
   std::map<RunKey, Run> runs_;
   std::map<LayoutKey, Laid> layouts_;
 };

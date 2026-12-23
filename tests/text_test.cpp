@@ -6,10 +6,14 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <string_view>
 #include <vector>
 
+#include "gpu2d/system_faces.hpp"
 #include "gpu2d/ui/typesetter.hpp"
 #include "gpu_fixture.hpp"
+#include "scratch_dir.hpp"
 
 namespace {
 
@@ -251,11 +255,56 @@ void outlinedLabelReadsOnItsOwnGround(GpuFixture &gpu, Text &text) {
   expect(edge.a > 64 && edge.r < 64, "a dark edge stands outside it");
 }
 
+void missingCharacterComesFromAFallback(GpuFixture &gpu, const std::filesystem::path &face,
+                                        const std::filesystem::path &block) {
+  // Block.ttf has one letter, a square from the baseline to 0.8 em, 1 em wide, in a taller line
+  // box.
+  const TextStyle style{.size = 20.0f};
+  int asked = 0;
+  Text text{gpu.device(), face, {}, [&] {
+              ++asked;
+              return std::vector<std::filesystem::path>{block.parent_path() / "absent.ttf", block};
+            }};
+  const float own = text.measure("HI", style);
+  expect(asked == 0, "no fallback is asked for while the face has every character");
+  const std::string_view mixed = "H\xE4\xB8\xADI";
+  near(text.measure(mixed, style), own + 20.0f, "a fallback's character advances as its face says",
+       0.05);
+  const auto frame = gpu.draw([&](Canvas &canvas) {
+    expect(
+        text.draw(canvas, "\xE4\xB8\xAD", Point{10.0f, 10.0f}, style, Colour{255, 255, 255, 255}),
+        "the fallback's character shapes");
+  });
+  text.retire();
+  const Area box = inked(frame);
+  const float baseline = 10.0f + text.metrics(20.0f).ascent;
+  near(static_cast<float>(box.bottom), baseline, "it stands on the face's baseline", 1.0);
+  near(static_cast<float>(box.bottom - box.top), 16.0f, "at its own height", 1.0);
+  near(static_cast<float>(box.left), 12.0f, "at its pen", 1.0);
+  expect(text.measure("\xD0\x96", style) > 0.0f, "a character no face has still takes room");
+  expect(asked == 1, "the fallbacks are named once");
+}
+
+void fallbackFilesAreChosen() {
+  const gpu2d::test::ScratchDir scratch{GPU2D_TEST_SCRATCH, "faces"};
+  const std::filesystem::path root = scratch.path();
+  std::filesystem::create_directories(root / "cjk");
+  for (const char *name :
+       {"cjk/NotoSansCJK-Regular.ttc", "cjk/NotoSansCJK-Bold.ttc", "NotoSansMono-Bold.ttf",
+        "NotoSans-Italic.ttf", "NotoSans-Bold.ttf", "CalSans-Regular.ttf", "NotoSans-Bold.txt"}) {
+    std::ofstream{root / name} << "x";
+  }
+  const auto faces = gpu2d::fallbackFaces({root / "absent", root});
+  expect(faces == std::vector<std::filesystem::path>{root / "NotoSans-Bold.ttf",
+                                                     root / "cjk/NotoSansCJK-Bold.ttc"},
+         "each family's bold file, in the families' order");
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
-  if (argc != 2) {
-    std::fprintf(stderr, "usage: render_text_test FACE.ttf\n");
+  if (argc != 3) {
+    std::fprintf(stderr, "usage: render_text_test FACE.ttf BLOCK.ttf\n");
     return 2;
   }
   GpuFixture gpu;
@@ -269,6 +318,8 @@ int main(int argc, char **argv) {
   glyphsStandAtTheirPens(gpu, text);
   outlineGrowsTheGlyph(gpu, text);
   outlinedLabelReadsOnItsOwnGround(gpu, text);
+  missingCharacterComesFromAFallback(gpu, argv[1], argv[2]);
+  fallbackFilesAreChosen();
   std::printf("text: all checks passed\n");
   return 0;
 }

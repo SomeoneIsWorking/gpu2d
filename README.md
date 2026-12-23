@@ -51,6 +51,6 @@ See [docs/codemap.md](docs/codemap.md) for the owners and the test commands.
 ## License
 
 MIT; see `LICENSE`. The test font `tests/fonts/CalSans-Regular.ttf` is under the SIL Open Font
-License (`tests/fonts/CalSans-OFL.txt`).
+License (`tests/fonts/CalSans-OFL.txt`); `tests/fonts/Block.ttf`, a single square, is this project's own.
 
 Built with AI assistance (Claude and other LLMs).

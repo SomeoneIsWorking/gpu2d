@@ -54,6 +54,7 @@ add_library(gpu2d_render STATIC
   src/render/render_target.cpp
   src/render/dmabuf_picture.cpp
   src/render/canvas.cpp
+  src/render/system_faces.cpp
   src/render/text.cpp
 )
 add_library(gpu2d::render ALIAS gpu2d_render)
@@ -134,9 +135,11 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     # The outlined label is drawn through the toolkit's face.
     target_link_libraries(gpu2d_text_test PRIVATE gpu2d::ui)
     target_compile_definitions(gpu2d_image_loader_test PRIVATE GPU2D_TEST_SCRATCH="${scratch}")
+    target_compile_definitions(gpu2d_text_test PRIVATE GPU2D_TEST_SCRATCH="${scratch}")
     add_test(NAME canvas COMMAND gpu2d_canvas_test)
     add_test(NAME text
-      COMMAND gpu2d_text_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/fonts/CalSans-Regular.ttf")
+      COMMAND gpu2d_text_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/fonts/CalSans-Regular.ttf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fonts/Block.ttf")
     add_test(NAME image_loader COMMAND gpu2d_image_loader_test)
     set_tests_properties(canvas text image_loader PROPERTIES LABELS gpu)
     if(TARGET X11::X11)
