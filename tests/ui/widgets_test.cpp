@@ -292,6 +292,17 @@ void sliderAdjustsOnlyWhileHeld() {
          "Down still leaves it, which ends adjusting");
 }
 
+void sliderWritesItsLevel() {
+  ui::Slider slider{"gain", ui::Item::Text{"Gain", ""}, ui::Slider::Range{0, 200, 5}, 125, [](int) {
+                    }};
+  slider.unit("%");
+  expect(slider.shown() == "125%", "a slider shows its number and unit");
+  slider.written([](int level) {
+    return "x" + std::to_string(level);
+  });
+  expect(slider.shown() == "x125", "or its level as its owner writes it");
+}
+
 void sliderTakesPresses() {
   Fixture f;
   f.rig.navigator.focus("slider");
@@ -781,6 +792,7 @@ int main() {
   choiceOpensAListAndLeavesLeftAndRightToTheFocus();
   choicePressesOpen();
   sliderAdjustsOnlyWhileHeld();
+  sliderWritesItsLevel();
   sliderTakesPresses();
   buttonAndHintBarPress();
   rowActionsAndChip();

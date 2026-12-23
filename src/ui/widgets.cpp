@@ -937,6 +937,10 @@ std::vector<Hint> Slider::hints() const {
   return hints;
 }
 
+std::string Slider::shown() const {
+  return written_ ? written_(level_) : std::to_string(level_) + unit_;
+}
+
 void Slider::paintTrailing(Painter &painter, const Rect &area) const {
   const Theme &theme = painter.theme;
   const bool focused = focusedIn(painter);
@@ -969,8 +973,8 @@ void Slider::paintTrailing(Painter &painter, const Rect &area) const {
   if (adjusting_ && !filled) {
     number = theme.accentInk();
   }
-  painter.labelEndingAt(std::to_string(level_) + unit_,
-                        Point{area.right(), area.y + area.height * 0.5f}, theme.type.value, number);
+  painter.labelEndingAt(shown(), Point{area.right(), area.y + area.height * 0.5f}, theme.type.value,
+                        number);
 }
 
 // CardButton
@@ -1551,7 +1555,7 @@ void Choice::print(PrintContext &context) const {
 void Slider::print(PrintContext &context) const {
   context.out.add(level_);
   context.out.add(range_);
-  context.out.add(std::string_view{unit_});
+  context.out.add(std::string_view{shown()});
   context.out.add(adjusting_);
   Item::print(context);
 }

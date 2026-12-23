@@ -449,6 +449,13 @@ public:
     unit_ = std::move(unit);
     return *this;
   }
+  /// How the row writes a level, in place of its number and unit.
+  Slider &written(std::function<std::string(int)> written) {
+    written_ = std::move(written);
+    return *this;
+  }
+  /// The level as the row shows it.
+  [[nodiscard]] std::string shown() const;
   [[nodiscard]] bool focusable() const override {
     return interactive();
   }
@@ -487,6 +494,7 @@ private:
   int level_;
   std::function<void(int)> changed_;
   std::string unit_;
+  std::function<std::string(int)> written_;
   /// The screen's state as last laid out, which holds whether it is being adjusted.
   ViewState *state_{nullptr};
   bool adjusting_{false};
