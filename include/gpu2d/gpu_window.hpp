@@ -6,7 +6,9 @@
 // opaque (`window_platform`). Hidden is an unmapped window that presents without vsync.
 #pragma once
 
+#include <chrono>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -36,6 +38,15 @@ struct PixelSize {
   int width{};
   int height{};
 };
+
+/// A present seen coming on screen: its number (`GpuWindow::nextPresent`) and when, no earlier than
+/// the display showed it.
+struct ShownPresent {
+  std::uint64_t number{};
+  std::chrono::steady_clock::time_point at;
+};
+
+class PresentWatch;
 
 class GpuWindow {
 public:
@@ -80,6 +91,14 @@ public:
   /// none to draw (a minimised window). Throws GpuError when acquiring fails.
   [[nodiscard]] std::optional<Surface> acquire(SDL_GPUCommandBuffer *commands);
 
+  /// The number the next present gets, counting from 1; 0 where the driver cannot say when presents
+  /// are shown (`VK_KHR_present_wait`) and before the first one.
+  [[nodiscard]] std::uint64_t nextPresent() const;
+  /// Watches when presents come on screen, on a thread of its own, or stops.
+  void watchPresents(bool on);
+  /// The last present seen coming on screen since the watch began.
+  [[nodiscard]] std::optional<ShownPresent> lastShown() const;
+
 private:
   void release() noexcept;
 
@@ -90,6 +109,7 @@ private:
   bool translucent_{false};
   bool importsDmabuf_{false};
   SDL_GPUPresentMode presentMode_{SDL_GPU_PRESENTMODE_VSYNC};
+  std::unique_ptr<PresentWatch> watch_;
 };
 
 } // namespace gpu2d

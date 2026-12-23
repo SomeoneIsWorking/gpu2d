@@ -9,6 +9,7 @@
 
 #include "gpu2d/gpu_error.hpp"
 #include "gpu2d/pipeline.hpp"
+#include "present_watch.hpp"
 #include "window_platform.hpp"
 
 namespace gpu2d {
@@ -43,6 +44,9 @@ SDL_GPUDevice *openDevice(bool dmabuf) {
                          (formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0);
   SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN,
                          (formats & SDL_GPU_SHADERFORMAT_MSL) != 0);
+#ifdef SDL_PROP_GPU_DEVICE_CREATE_VULKAN_PRESENT_WAIT_BOOLEAN
+  SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_PRESENT_WAIT_BOOLEAN, true);
+#endif
   // Device features SDL asks for by default and gpu2d draws without; some Android GPUs lack one.
   for (const char *feature :
        {SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN,
@@ -159,6 +163,7 @@ GpuWindow::~GpuWindow() {
 }
 
 void GpuWindow::release() noexcept {
+  watch_.reset();
   if (device_ != nullptr) {
     SDL_WaitForGPUIdle(device_);
     if (claimed_) {
@@ -212,6 +217,25 @@ std::optional<Surface> GpuWindow::acquire(SDL_GPUCommandBuffer *commands) {
   }
   return Surface{texture, static_cast<int>(width), static_cast<int>(height),
                  SDL_GetGPUSwapchainTextureFormat(device_, window_)};
+}
+
+std::uint64_t GpuWindow::nextPresent() const {
+  const std::uint64_t last = PresentWatch::submitted(device_, window_);
+  return last == 0 ? 0 : last + 1;
+}
+
+void GpuWindow::watchPresents(bool on) {
+  if (on == (watch_ != nullptr)) {
+    return;
+  }
+  watch_.reset();
+  if (const std::uint64_t next = on ? nextPresent() : 0; next != 0) {
+    watch_ = std::make_unique<PresentWatch>(device_, window_, next);
+  }
+}
+
+std::optional<ShownPresent> GpuWindow::lastShown() const {
+  return watch_ ? watch_->last() : std::nullopt;
 }
 
 } // namespace gpu2d

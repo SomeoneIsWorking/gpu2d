@@ -43,6 +43,7 @@ set_target_properties(gpu2d_image PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(gpu2d_render STATIC
   src/render/gpu_error.cpp
   src/render/gpu_window.cpp
+  src/render/present_watch.cpp
   src/render/pipeline.cpp
   src/render/shape_pipeline.cpp
   src/render/mesh_pipeline.cpp
