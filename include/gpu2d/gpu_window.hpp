@@ -21,6 +21,7 @@ struct WindowOptions {
   std::string title;
   int width{};
   int height{};
+  /// Never shown: `width` and `height` are then pixels, not the desktop's points.
   bool hidden{false};
   /// SDL's video drivers to try, in order (`SDL_HINT_VIDEO_DRIVER`, "wayland,x11"); empty for
   /// SDL's own order.

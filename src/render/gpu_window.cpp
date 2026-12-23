@@ -89,10 +89,9 @@ SDL_GPUPresentMode choosePresentMode(SDL_GPUDevice *device, SDL_Window *window, 
 SDL_Window *openWindow(const WindowOptions &options, SDL_WindowFlags flags) {
   // Full pixels on a high-density screen (Retina, a scaled Wayland output), not a back buffer the
   // size of the window in points that the system then stretches. `pixelSize` is what is drawn.
-  flags |= SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-  if (options.hidden) {
-    flags |= SDL_WINDOW_HIDDEN;
-  }
+  // A hidden one is on no screen: its size is in pixels, whatever the desktop's scale.
+  flags |= SDL_WINDOW_RESIZABLE;
+  flags |= options.hidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_HIGH_PIXEL_DENSITY;
   const SDL_PropertiesID properties = SDL_CreateProperties();
   SDL_SetStringProperty(properties, SDL_PROP_WINDOW_CREATE_TITLE_STRING, options.title.c_str());
   SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, options.width);
