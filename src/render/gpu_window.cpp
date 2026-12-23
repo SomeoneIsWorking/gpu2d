@@ -127,7 +127,7 @@ GpuWindow::GpuWindow(const WindowOptions &options) {
     const SDL_WindowFlags platformFlags = window_platform::windowFlags();
     window_ = openWindow(options, platformFlags);
     device_ = openDevice(true);
-    importsDmabuf_ = device_ != nullptr;
+    importsPictures_ = device_ != nullptr;
     if (device_ == nullptr) {
       device_ = openDevice(false);
     }

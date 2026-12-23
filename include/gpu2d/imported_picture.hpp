@@ -1,8 +1,8 @@
-// dmabuf_picture — a picture that lies in DMA-BUFs, sampled where it lies and drawn into an RGBA
+// imported_picture — a picture that lies in DMA-BUFs, sampled where it lies and drawn into an RGBA
 // target on the GPU, with no copy through the CPU: a 4:2:0 picture with interleaved chroma (NV12's
 // layout), such as a hardware video decoder's, or one RGBA plane, such as another device's. Each
 // picture's planes are wrapped for one draw and its owner kept until the GPU has read them. Only a
-// device `GpuWindow` opened with `importsDmabuf` can.
+// device `GpuWindow` opened with `importsPictures` can.
 #pragma once
 
 #include <cstdint>
@@ -33,7 +33,7 @@ struct DmabufPlane {
 
 /// A `width` x `height` picture (both even): luma one byte a sample, then chroma at half the size
 /// each way, two bytes a sample (Cb, then Cr).
-struct DmabufYcbcr {
+struct ImportedYcbcr {
   DmabufPlane luma;
   DmabufPlane chroma;
   int width{};
@@ -44,7 +44,7 @@ struct DmabufYcbcr {
 
 /// A `width` x `height` picture of one plane, four bytes a pixel: red, green, blue, alpha. Its
 /// writer left it in Vulkan's GENERAL layout, released to the foreign queue family.
-struct DmabufRgba {
+struct ImportedRgba {
   DmabufPlane plane;
   int width{};
   int height{};
@@ -60,23 +60,23 @@ struct YcbcrToRgb {
   float blue[4]{};
 };
 
-class DmabufPicture {
+class ImportedPicture {
 public:
   /// Throws GpuError when the pipeline cannot be made.
-  explicit DmabufPicture(SDL_GPUDevice &device);
+  explicit ImportedPicture(SDL_GPUDevice &device);
   /// Waits for the GPU to finish with the pictures it still reads.
-  ~DmabufPicture();
-  DmabufPicture(const DmabufPicture &) = delete;
-  DmabufPicture &operator=(const DmabufPicture &) = delete;
-  DmabufPicture(DmabufPicture &&) = delete;
-  DmabufPicture &operator=(DmabufPicture &&) = delete;
+  ~ImportedPicture();
+  ImportedPicture(const ImportedPicture &) = delete;
+  ImportedPicture &operator=(const ImportedPicture &) = delete;
+  ImportedPicture(ImportedPicture &&) = delete;
+  ImportedPicture &operator=(ImportedPicture &&) = delete;
 
   /// Draws `picture` through `colour` into the target, which then holds it; returns once the
   /// draw is submitted, so later submissions on the device see it. Throws GpuError when the device
   /// cannot wrap its planes (no import, or a format and modifier its driver cannot sample).
-  void show(DmabufYcbcr picture, const YcbcrToRgb &colour);
+  void show(ImportedYcbcr picture, const YcbcrToRgb &colour);
   /// Copies `picture` into the target, which then holds it, as `show` draws a 4:2:0 one.
-  void show(DmabufRgba picture);
+  void show(ImportedRgba picture);
 
   /// The picture shown last, opaque; nothing before the first.
   [[nodiscard]] std::optional<TextureView> view(Filter filter = Filter::Linear) const noexcept;

@@ -53,7 +53,7 @@ add_library(gpu2d_render STATIC
   src/render/texture.cpp
   src/render/image_loader.cpp
   src/render/render_target.cpp
-  src/render/dmabuf_picture.cpp
+  src/render/imported_picture.cpp
   src/render/canvas.cpp
   src/render/system_faces.cpp
   src/render/text.cpp

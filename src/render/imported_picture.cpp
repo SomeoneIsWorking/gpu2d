@@ -1,4 +1,4 @@
-#include "gpu2d/dmabuf_picture.hpp"
+#include "gpu2d/imported_picture.hpp"
 
 #include <array>
 #include <stdexcept>
@@ -87,7 +87,7 @@ SamplerHandle nearestSampler(SDL_GPUDevice &device) {
 
 } // namespace
 
-DmabufPicture::DmabufPicture(SDL_GPUDevice &device)
+ImportedPicture::ImportedPicture(SDL_GPUDevice &device)
     : device_{&device},
       pipeline_{
           device,
@@ -102,7 +102,7 @@ DmabufPicture::DmabufPicture(SDL_GPUDevice &device)
       sampler_{nearestSampler(device)} {
 }
 
-DmabufPicture::~DmabufPicture() {
+ImportedPicture::~ImportedPicture() {
   std::vector<SDL_GPUFence *> fences;
   for (const Reading &reading : reading_) {
     fences.push_back(reading.fence.get());
@@ -112,13 +112,13 @@ DmabufPicture::~DmabufPicture() {
   }
 }
 
-void DmabufPicture::retire() {
+void ImportedPicture::retire() {
   while (!reading_.empty() && SDL_QueryGPUFence(device_, reading_.front().fence.get())) {
     reading_.pop_front();
   }
 }
 
-void DmabufPicture::show(DmabufYcbcr picture, const YcbcrToRgb &colour) {
+void ImportedPicture::show(ImportedYcbcr picture, const YcbcrToRgb &colour) {
   retire();
   if (picture.width <= 0 || picture.height <= 0 || picture.width % 2 != 0 ||
       picture.height % 2 != 0) {
@@ -157,7 +157,7 @@ void DmabufPicture::show(DmabufYcbcr picture, const YcbcrToRgb &colour) {
   submit(commands, std::move(picture.owner));
 }
 
-void DmabufPicture::show(DmabufRgba picture) {
+void ImportedPicture::show(ImportedRgba picture) {
   retire();
   if (picture.width <= 0 || picture.height <= 0) {
     throw std::invalid_argument{"a picture needs a positive size"};
@@ -184,14 +184,14 @@ void DmabufPicture::show(DmabufRgba picture) {
   submit(commands, std::move(picture.owner));
 }
 
-RenderTarget &DmabufPicture::targetOf(int width, int height) {
+RenderTarget &ImportedPicture::targetOf(int width, int height) {
   if (!target_ || target_->width() != width || target_->height() != height) {
     target_.emplace(*device_, width, height);
   }
   return *target_;
 }
 
-void DmabufPicture::submit(SDL_GPUCommandBuffer *commands, std::shared_ptr<const void> owner) {
+void ImportedPicture::submit(SDL_GPUCommandBuffer *commands, std::shared_ptr<const void> owner) {
   SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
   if (fence == nullptr) {
     throw GpuError{"cannot submit a picture's draw"};
@@ -199,14 +199,14 @@ void DmabufPicture::submit(SDL_GPUCommandBuffer *commands, std::shared_ptr<const
   reading_.push_back(Reading{.fence = FenceHandle{device_, fence}, .owner = std::move(owner)});
 }
 
-std::optional<TextureView> DmabufPicture::view(Filter filter) const noexcept {
+std::optional<TextureView> ImportedPicture::view(Filter filter) const noexcept {
   if (!target_) {
     return std::nullopt;
   }
   return target_->view(filter);
 }
 
-image::Bitmap DmabufPicture::read() const {
+image::Bitmap ImportedPicture::read() const {
   if (!target_) {
     return {};
   }
