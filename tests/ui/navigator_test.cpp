@@ -499,6 +499,19 @@ public:
     void hover(Point /*at*/, ui::ActContext & /*context*/) override {
       ++owner_.hovers;
     }
+    [[nodiscard]] bool takesDrag(Point /*by*/) const override {
+      return true;
+    }
+    void drag(Point /*at*/, Point by, ui::ActContext & /*context*/) override {
+      owner_.dragged += by.y;
+    }
+    void release(Point /*velocity*/, ui::ActContext & /*context*/) override {
+      ++owner_.releases;
+    }
+    bool wheel(float turned, ui::ActContext & /*context*/) override {
+      owner_.turned += turned;
+      return true;
+    }
     void arrange(ui::LayoutContext & /*context*/, const Rect & /*frame*/) override {
       frame_ = place_;
     }
@@ -515,6 +528,9 @@ public:
   }
 
   int presses{0};
+  int releases{0};
+  float dragged{0.0f};
+  float turned{0.0f};
   int hovers{0};
 
 private:
@@ -570,6 +586,14 @@ void chromeTakesThePointerFirst() {
   rig.navigator.pointer(ui::PointerEvent{ui::PointerKind::Leave, Point{}, 0.0f});
   expect(bar.view().hovered.empty() && rig.navigator.top()->view().hovered.empty(),
          "the pointer leaving lets everything go");
+  rig.navigator.pointer(ui::PointerEvent{ui::PointerKind::Down, Point{100.0f, 5.0f}, 0.0f});
+  rig.navigator.pointer(ui::PointerEvent{ui::PointerKind::Move, Point{100.0f, 60.0f}, 0.0f});
+  rig.navigator.pointer(ui::PointerEvent{ui::PointerKind::Move, Point{100.0f, 90.0f}, 0.0f});
+  rig.navigator.pointer(ui::PointerEvent{ui::PointerKind::Up, Point{100.0f, 90.0f}, 0.0f});
+  expect(bar.dragged == 85.0f && bar.releases == 1 && bar.presses == 1,
+         "a drag that went down on it is its own to the end, and no press");
+  rig.navigator.pointer(ui::PointerEvent{ui::PointerKind::Wheel, Point{100.0f, 20.0f}, 0.5f});
+  expect(bar.turned == 0.5f, "and the wheel over it, a part of a notch too");
 }
 
 void contextAndWheelReachTheFocusedWidget() {

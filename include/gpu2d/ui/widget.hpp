@@ -288,7 +288,8 @@ public:
   virtual bool paste(std::string_view /*text*/, ActContext & /*context*/) {
     return false;
   }
-  /// Whole wheel notches while focused with no scroll view under the pointer; true when taken.
+  /// Whole wheel notches while focused with no scroll view under the pointer, or on the chrome
+  /// each turn over it, whole or not; true when taken.
   virtual bool wheel(float /*notches*/, ActContext & /*context*/) {
     return false;
   }

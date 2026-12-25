@@ -183,6 +183,11 @@ private:
     std::unique_ptr<Widget> root;
     std::optional<std::uint64_t> built;
   };
+  /// A tree taking a drag, and the screen it belongs to.
+  struct Surface {
+    Screen *screen{};
+    Widget *root{};
+  };
   class Context;
   /// A press from `Down` to `Up`: still, it is a tap or a long press; moved past the slop, a drag
   /// of the widget or scroll view that took it.
@@ -191,8 +196,8 @@ private:
     Point start;
     Point last;
     double since{};
-    /// It went down on the chrome, which takes taps alone.
-    bool chrome{false};
+    /// The chrome screen it went down on; null for the top screen.
+    Screen *chrome{};
     /// It moved past the slop.
     bool moved{false};
     /// It was held long enough to be a long press.
@@ -252,7 +257,10 @@ private:
   /// `gesture` moved to `at`.
   bool dragTo(Gesture &gesture, Point at);
   /// Offers the drag to the widgets under its start, innermost first, then to the scroll views.
-  void startDrag(Gesture &gesture, Entry &entry, Point at);
+  void startDrag(Gesture &gesture, const Surface &surface, Point at);
+  /// Where `gesture` went down: the chrome screen it did, or the top screen; no root when it is
+  /// gone.
+  [[nodiscard]] Surface surfaceOf(const Gesture &gesture);
   /// The gesture ended at `at`.
   bool lift(Point at);
   /// Fires the long press of a gesture held still long enough.

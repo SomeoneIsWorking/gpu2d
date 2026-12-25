@@ -1092,6 +1092,11 @@ bool Navigator::pointChrome(const PointerEvent &event) {
     case PointerKind::Context:
       hit->context(event.at, context);
       break;
+    case PointerKind::Wheel: {
+      const bool turned = hit->wheel(event.wheel, context);
+      settle(context);
+      return turned;
+    }
     default:
       break;
     }
@@ -1130,9 +1135,12 @@ bool Navigator::pointer(const PointerEvent &event) {
     gesture.start = event.at;
     gesture.last = event.at;
     gesture.since = now_;
-    gesture.chrome = std::ranges::any_of(chrome_, [&event](const Chrome &chrome) {
-      return chrome.root != nullptr && hitTest(*chrome.root, event.at) != nullptr;
-    });
+    for (auto chrome = chrome_.rbegin(); chrome != chrome_.rend() && gesture.chrome == nullptr;
+         ++chrome) {
+      if (chrome->root != nullptr && hitTest(*chrome->root, event.at) != nullptr) {
+        gesture.chrome = chrome->screen;
+      }
+    }
     gesture.trail.emplace_back(now_, event.at);
     gesture_ = std::move(gesture);
     return true;
@@ -1154,7 +1162,11 @@ bool Navigator::pointer(const PointerEvent &event) {
   case PointerKind::Wheel:
     break;
   }
-  const bool overChrome = event.kind == PointerKind::Move && pointChrome(event);
+  const bool wheel = event.kind == PointerKind::Wheel;
+  const bool overChrome = (wheel || event.kind == PointerKind::Move) && pointChrome(event);
+  if (wheel && overChrome) {
+    return true;
+  }
   if (event.kind != PointerKind::Wheel) {
     for (Chrome &chrome : chrome_) {
       if (!overChrome || chrome.root == nullptr || hitTest(*chrome.root, event.at) == nullptr) {
@@ -1281,23 +1293,23 @@ bool Navigator::dragTo(Gesture &gesture, Point at) {
       return true;
     }
     gesture.moved = true;
-    // A long press that moves, and a press on the chrome, drag nothing.
-    if (!gesture.held && !gesture.chrome) {
-      if (Entry *entry = fresh()) {
-        startDrag(gesture, *entry, at);
+    // A long press that moves drags nothing.
+    if (!gesture.held) {
+      if (const Surface surface = surfaceOf(gesture); surface.root != nullptr) {
+        startDrag(gesture, surface, at);
       }
     }
     return true;
   }
-  Entry *entry = fresh();
-  if (entry == nullptr) {
+  const Surface surface = surfaceOf(gesture);
+  if (surface.root == nullptr) {
     return true;
   }
-  ViewState &view = entry->screen->view();
+  ViewState &view = surface.screen->view();
   switch (gesture.drags) {
   case Gesture::Drags::Widget:
-    if (Widget *widget = findIn(*entry->root, gesture.target)) {
-      Context context{*this, *entry->screen};
+    if (Widget *widget = findIn(*surface.root, gesture.target)) {
+      Context context{*this, *surface.screen};
       ++busy_;
       widget->drag(at, by, context);
       --busy_;
@@ -1315,12 +1327,21 @@ bool Navigator::dragTo(Gesture &gesture, Point at) {
   return true;
 }
 
-void Navigator::startDrag(Gesture &gesture, Entry &entry, Point at) {
-  ViewState &view = entry.screen->view();
+Navigator::Surface Navigator::surfaceOf(const Gesture &gesture) {
+  if (gesture.chrome != nullptr) {
+    const auto chrome = std::ranges::find(chrome_, gesture.chrome, &Chrome::screen);
+    return chrome == chrome_.end() ? Surface{} : Surface{chrome->screen, chrome->root.get()};
+  }
+  Entry *entry = fresh();
+  return entry == nullptr ? Surface{} : Surface{entry->screen.get(), entry->root.get()};
+}
+
+void Navigator::startDrag(Gesture &gesture, const Surface &surface, Point at) {
+  ViewState &view = surface.screen->view();
   std::vector<Widget *> under;
-  widgetsAt(*entry.root, gesture.start, under);
+  widgetsAt(*surface.root, gesture.start, under);
   const Point whole{at.x - gesture.start.x, at.y - gesture.start.y};
-  Context context{*this, *entry.screen};
+  Context context{*this, *surface.screen};
   ++busy_;
   for (auto widget = under.rbegin(); widget != under.rend(); ++widget) {
     if ((*widget)->id().empty()) {
@@ -1361,15 +1382,15 @@ bool Navigator::lift(Point at) {
   if (!gesture.moved) {
     return tap(gesture.start);
   }
-  Entry *entry = fresh();
-  if (entry == nullptr) {
+  const Surface surface = surfaceOf(gesture);
+  if (surface.root == nullptr) {
     return true;
   }
-  ViewState &view = entry->screen->view();
+  ViewState &view = surface.screen->view();
   switch (gesture.drags) {
   case Gesture::Drags::Widget:
-    if (Widget *widget = findIn(*entry->root, gesture.target)) {
-      Context context{*this, *entry->screen};
+    if (Widget *widget = findIn(*surface.root, gesture.target)) {
+      Context context{*this, *surface.screen};
       ++busy_;
       widget->drag(at, Point{at.x - gesture.last.x, at.y - gesture.last.y}, context);
       widget->release(velocity, context);
