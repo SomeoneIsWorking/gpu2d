@@ -483,7 +483,12 @@ Size ScrollView::measure(LayoutContext &context, float maxWidth) {
 
 void ScrollView::arrange(LayoutContext &context, const Rect &frame) {
   frame_ = frame;
-  sides_ = context.theme.rows == RowLook::Grouped ? context.theme.px(shadowSoftDp) : 0.0f;
+  const bool shadowed = context.theme.rows == RowLook::Grouped;
+  const float soft = shadowed ? context.theme.px(shadowSoftDp) : 0.0f;
+  const float drop = shadowed ? context.theme.px(shadowDropDp) : 0.0f;
+  sides_ = soft;
+  above_ = soft - drop;
+  below_ = soft + drop;
   ViewState::Scroll &scroll = context.state.scroll(id());
   if (children_.empty()) {
     scroll.limit = 0.0f;
@@ -506,6 +511,8 @@ void ScrollView::arrange(LayoutContext &context, const Rect &frame) {
       scroll.offset.step(Timing{context.now, context.theme.motion.scroll}), 0.0f, scroll.limit);
   offset_ = offset;
   limit_ = scroll.limit;
+  above_ = std::max(0.0f, above_ - offset_);
+  below_ = std::max(0.0f, below_ - (limit_ - offset_));
   content.arrange(context,
                   Rect{frame.x + room, frame.y - offset, width, std::max(height, frame.height)});
 }

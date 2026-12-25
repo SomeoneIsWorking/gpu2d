@@ -253,6 +253,30 @@ void scrollViewClampsItsOffset() {
   expect(view.clip().has_value() && view.clip()->y == 100.0f, "it clips to its frame");
 }
 
+void scrollViewLeavesShadowsTheirRoom() {
+  Layout layout;
+  layout.theme.rows = ui::RowLook::Grouped;
+  ui::ScrollView view{"scroll"};
+  auto &column = view.content<ui::Column>();
+  for (int i = 0; i < 10; ++i) {
+    column.add<ui::Spacer>(0.0f).fixHeight(50.0f);
+  }
+  const Rect frame{0.0f, 100.0f, 300.0f, 200.0f};
+  const auto clipAt = [&](float offset) {
+    layout.state.scroll("scroll").offset.snap(offset);
+    layout.state.scroll("scroll").offset.aim(offset);
+    view.arrange(layout.context, frame);
+    return view.clip().value_or(Rect{});
+  };
+  const Rect top = clipAt(0.0f);
+  expect(top.y < frame.y && top.bottom() == frame.bottom(), "the first group's shadow is whole");
+  const Rect end = clipAt(300.0f);
+  expect(end.y == frame.y && end.bottom() > frame.bottom(), "the last group's shadow is whole");
+  const Rect middle = clipAt(150.0f);
+  expect(middle.y == frame.y && middle.bottom() == frame.bottom(),
+         "between them it cuts at its frame");
+}
+
 void scrollViewKeepsTheRingInsideAndOffTheBar() {
   Layout layout;
   const ui::Theme &theme = layout.context.theme;
@@ -363,6 +387,7 @@ int main() {
   shortStackShares();
   gridAndCentre();
   scrollViewClampsItsOffset();
+  scrollViewLeavesShadowsTheirRoom();
   scrollViewKeepsTheRingInsideAndOffTheBar();
   scrollThumbFollowsTheOffset();
   spatialFocusPrefersStraightAhead();

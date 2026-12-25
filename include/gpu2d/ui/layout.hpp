@@ -219,9 +219,11 @@ public:
 
   [[nodiscard]] Size measure(LayoutContext &context, float maxWidth) override;
   void arrange(LayoutContext &context, const Rect &frame) override;
-  /// Its height, and to either side as far as a card's shadow reaches.
+  /// Its frame, and as far as a card's shadow reaches: to either side, and past an end of the
+  /// content that is in view.
   [[nodiscard]] std::optional<Rect> clip() const override {
-    return Rect{frame_.x - sides_, frame_.y, frame_.width + sides_ * 2.0f, frame_.height};
+    return Rect{frame_.x - sides_, frame_.y - above_, frame_.width + sides_ * 2.0f,
+                frame_.height + above_ + below_};
   }
   [[nodiscard]] bool remembersFocus() const override {
     return true;
@@ -235,6 +237,8 @@ private:
   float offset_{};
   float limit_{};
   float sides_{};
+  float above_{};
+  float below_{};
 };
 
 } // namespace gpu2d::ui
