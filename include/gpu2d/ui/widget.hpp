@@ -57,6 +57,9 @@ public:
     float viewport{};
     /// The last layout made the view shorter, which can leave the focus past its end.
     bool shrank{false};
+    /// The focused widget inside it when last laid out, and how far down the content it stood.
+    std::string holds;
+    float heldAt{};
   };
 
   [[nodiscard]] Scroll &scroll(const std::string &id) {

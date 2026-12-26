@@ -69,6 +69,11 @@ Widget *findIn(Widget &widget, std::string_view id) {
   return nullptr;
 }
 
+/// How far down the content of `scroll` the widget `inside` stands.
+float depthIn(const ScrollView &scroll, const Widget &inside) {
+  return inside.frame().y - scroll.children().front()->frame().y;
+}
+
 /// The widgets from `widget` down to the one `id`, or empty when it is not under it.
 bool pathTo(Widget &widget, std::string_view id, std::vector<Widget *> &path) {
   path.push_back(&widget);
@@ -468,7 +473,7 @@ void Navigator::build(Entry &entry) {
     }
   } else if (items.empty()) {
     view.focused.clear();
-  } else if (!view.focusFromPointer && focusViewShrank(entry)) {
+  } else if (!view.focusFromPointer && focusLeftBehind(entry)) {
     reveal(entry);
   }
   if (view.editing != view.focused) {
@@ -488,6 +493,12 @@ void Navigator::build(Entry &entry) {
     for (Widget *group : path) {
       if (group != focused && group->remembersFocus() && !group->id().empty()) {
         view.remembered[group->id()] = view.focused;
+      }
+      if (const auto *scroll = dynamic_cast<const ScrollView *>(group);
+          scroll != nullptr && !scroll->children().empty()) {
+        ViewState::Scroll &state = view.scroll(scroll->id());
+        state.holds = view.focused;
+        state.heldAt = depthIn(*scroll, *focused);
       }
     }
   }
@@ -748,13 +759,18 @@ void Navigator::focusOn(Entry &entry, const std::string &id, bool pointer) {
   settle(context);
 }
 
-bool Navigator::focusViewShrank(Entry &entry) const {
+bool Navigator::focusLeftBehind(Entry &entry) const {
   ViewState &view = entry.screen->view();
   std::vector<Widget *> path;
   pathTo(*entry.root, view.focused, path);
-  return std::ranges::any_of(path, [&view](const Widget *above) {
+  return std::ranges::any_of(path, [&view, &path](const Widget *above) {
     const auto *scroll = dynamic_cast<const ScrollView *>(above);
-    return scroll != nullptr && view.scroll(scroll->id()).shrank;
+    if (scroll == nullptr || scroll->children().empty()) {
+      return false;
+    }
+    const ViewState::Scroll &state = view.scroll(scroll->id());
+    return state.shrank || (state.holds == view.focused &&
+                            std::abs(depthIn(*scroll, *path.back()) - state.heldAt) >= 1.0f);
   });
 }
 

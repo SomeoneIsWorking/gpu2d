@@ -168,6 +168,31 @@ void aViewGettingShorterKeepsTheFocusInIt() {
          "the focused row comes back inside the shorter list");
 }
 
+void contentAddedAboveKeepsTheFocusInView() {
+  test::Rig rig;
+  auto owned = std::make_unique<Pages>(40);
+  Pages &pages = *owned;
+  rig.navigator.push(std::move(owned));
+  rig.frame();
+  rig.navigator.focus("row0");
+  for (int i = 0; i < 20; ++i) {
+    rig.navigator.act(Action::Down);
+  }
+  const auto settle = [&rig] {
+    for (int i = 0; i < 60; ++i) {
+      rig.frame(1.0 / 60.0);
+    }
+    return rig.navigator.find("row20")->frame().y;
+  };
+  const float before = settle();
+  pages.heading = true;
+  expect(rig.navigator.focused() == "row20" && std::abs(settle() - before) < 1.0f,
+         "a row added above scrolls the list with the focused one");
+  pages.heading = false;
+  const float after = settle();
+  expect(after < before && after > 0.0f, "one gone above scrolls nothing while the focus shows");
+}
+
 void backPopsUnlessTheScreenKeepsIt() {
   test::Rig rig;
   auto owned = std::make_unique<Pages>();
@@ -761,6 +786,7 @@ int main() {
   focusIsKeptByIdAcrossRebuilds();
   scrollEasesTheFocusIntoView();
   aViewGettingShorterKeepsTheFocusInIt();
+  contentAddedAboveKeepsTheFocusInView();
   backPopsUnlessTheScreenKeepsIt();
   inputGoesToTheTopScreenOnly();
   shouldersStepTheTabsFromAnywhere();
