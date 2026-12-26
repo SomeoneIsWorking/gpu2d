@@ -14,8 +14,8 @@ image target.
 - `gpu2d::ui`: a widget toolkit on that canvas for menus and settings screens: theme tokens,
   layout, standard widgets (rows, switches, choices, sliders, tabs, lists, dialogs, hint bar,
   toast), spatial focus, a screen stack with eased motion; see [docs/ui-toolkit.md](docs/ui-toolkit.md).
-- `gpu2d::image`: decode PNG, JPEG and WebP through SDL3_image, resize, and encode PNG to memory
-  through libpng. No window or GPU.
+- `gpu2d::image`: decode PNG through libpng, JPEG and WebP through SDL3_image, resize, and encode
+  PNG to memory. No window or GPU.
 
 It never logs: failures come back as `gpu2d::GpuError` or as error strings.
 

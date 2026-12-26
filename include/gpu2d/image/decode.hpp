@@ -1,4 +1,4 @@
-// decode — PNG, JPEG and WebP (and whatever else SDL3_image reads) into a Bitmap. Needs no window
+// decode — PNG, JPEG and WebP (and whatever else SDL3_image reads) into a Bitmap of 8-bit RGBA. Needs no window
 // or GPU, so it runs on worker threads.
 #pragma once
 

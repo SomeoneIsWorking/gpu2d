@@ -27,6 +27,7 @@ endif()
 # Images without a GPU: decoding, resizing and PNG encoding.
 add_library(gpu2d_image STATIC
   src/image/decode.cpp
+  src/image/png_decoder.cpp
   src/image/resize.cpp
   src/image/swatch.cpp
   src/image/png_encoder.cpp
@@ -122,7 +123,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 
     add_executable(gpu2d_image_test tests/image_test.cpp)
     target_link_libraries(gpu2d_image_test PRIVATE
-      gpu2d::image PkgConfig::GPU2D_SDL3 PkgConfig::GPU2D_SDL3_IMAGE PkgConfig::GPU2D_WEBP)
+      gpu2d::image PkgConfig::GPU2D_SDL3 PkgConfig::GPU2D_SDL3_IMAGE PkgConfig::GPU2D_PNG
+      PkgConfig::GPU2D_WEBP)
     target_compile_definitions(gpu2d_image_test PRIVATE GPU2D_TEST_SCRATCH="${scratch}")
     target_compile_options(gpu2d_image_test PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME image COMMAND gpu2d_image_test)

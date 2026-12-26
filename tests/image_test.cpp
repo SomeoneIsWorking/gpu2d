@@ -1,8 +1,11 @@
 // Images through SDL3_image and libpng: the PNG encoder's bytes decode to the same pixels, JPEG and
 // WebP decode, garbage does not, and resizing keeps the picture.
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <span>
@@ -12,6 +15,7 @@
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3_image/SDL_image.h>
+#include <png.h>
 #include <webp/encode.h>
 
 #include "gpu2d/image/decode.hpp"
@@ -62,6 +66,181 @@ void pngRoundTrip() {
   expect(gpu2d::image::encodePng(rgba, side, side + 1, error).empty(),
          "too few pixels for the size encode nothing");
   expect(!error.empty(), "a refused encode says why");
+}
+
+/// One way a PNG stores its pixels.
+struct PngKind {
+  unsigned depth;
+  int colour;
+  bool interlaced;
+  /// One colour is see-through (tRNS), for the kinds without an alpha of their own.
+  bool keyed;
+};
+
+/// How many entries a palette of `kind` has.
+unsigned entriesOf(const PngKind &kind) {
+  return 1U << std::min(kind.depth, 4U);
+}
+
+/// The sample of channel `channel` at (x, y), in 16 bits whose low byte is far from the high one.
+unsigned deepSample(unsigned x, unsigned y, unsigned channel) {
+  return ((x * 30U + y * 7U + channel * 60U) % 256U) << 8U | (channel * 90U + 20U);
+}
+
+unsigned channelsOf(int colour) {
+  switch (colour) {
+  case PNG_COLOR_TYPE_RGB:
+    return 3;
+  case PNG_COLOR_TYPE_RGB_ALPHA:
+    return 4;
+  case PNG_COLOR_TYPE_GRAY_ALPHA:
+    return 2;
+  default:
+    return 1;
+  }
+}
+
+/// What a file of `kind` holds at (x, y) for `channel`: an entry's index, or a sample.
+unsigned storedSample(const PngKind &kind, unsigned x, unsigned y, unsigned channel) {
+  if (kind.colour == PNG_COLOR_TYPE_PALETTE) {
+    return (x + y) % entriesOf(kind);
+  }
+  return deepSample(x, y, channel) >> (16U - kind.depth);
+}
+
+std::string madePng(const PngKind &kind) {
+  std::string out;
+  png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
+  png_infop info = png_create_info_struct(png);
+  png_set_write_fn(
+      png, &out,
+      [](png_structp to, png_bytep data, std::size_t size) {
+        static_cast<std::string *>(png_get_io_ptr(to))
+            ->append(reinterpret_cast<const char *>(data), size);
+      },
+      [](png_structp) {
+      });
+  png_set_IHDR(png, info, side, side, static_cast<int>(kind.depth), kind.colour,
+               kind.interlaced ? PNG_INTERLACE_ADAM7 : PNG_INTERLACE_NONE,
+               PNG_COMPRESSION_TYPE_BASE, PNG_FILTER_TYPE_BASE);
+  if (kind.colour == PNG_COLOR_TYPE_PALETTE) {
+    std::vector<png_color> entries;
+    for (unsigned entry = 0; entry < entriesOf(kind); ++entry) {
+      entries.push_back({static_cast<png_byte>(entry * 16), static_cast<png_byte>(255 - entry * 16),
+                         static_cast<png_byte>(entry * 5)});
+    }
+    png_set_PLTE(png, info, entries.data(), static_cast<int>(entries.size()));
+  }
+  if (kind.keyed) {
+    const png_byte clear = 0;
+    const auto stored = [&kind](unsigned channel) {
+      return static_cast<png_uint_16>(storedSample(kind, 0, 0, channel));
+    };
+    png_color_16 key{};
+    key.red = stored(0);
+    key.green = stored(1);
+    key.blue = stored(2);
+    key.gray = stored(0);
+    png_set_tRNS(png, info, &clear, 1, kind.colour == PNG_COLOR_TYPE_PALETTE ? nullptr : &key);
+  }
+  png_write_info(png, info);
+  const unsigned channels = channelsOf(kind.colour);
+  const unsigned bits = kind.depth * channels;
+  std::vector<std::vector<png_byte>> rows(side, std::vector<png_byte>((side * bits + 7U) / 8U));
+  std::vector<png_bytep> starts;
+  for (unsigned y = 0; y < side; ++y) {
+    std::vector<png_byte> &row = rows[y];
+    for (unsigned at = 0; at < side * channels; ++at) {
+      const unsigned sample = storedSample(kind, at / channels, y, at % channels);
+      for (unsigned bit = 0; bit < kind.depth; ++bit) {
+        const unsigned to = at * kind.depth + bit;
+        const unsigned set = (sample >> (kind.depth - 1U - bit)) & 1U;
+        row[to / 8U] = static_cast<png_byte>(row[to / 8U] | (set << (7U - to % 8U)));
+      }
+    }
+    starts.push_back(row.data());
+  }
+  png_write_image(png, starts.data());
+  png_write_end(png, info);
+  png_destroy_write_struct(&png, &info);
+  return out;
+}
+
+/// What (x, y) of a file of `kind` looks like.
+std::array<int, 4> shown(const PngKind &kind, unsigned x, unsigned y) {
+  const bool clear = kind.keyed && [&] {
+    for (unsigned channel = 0; channel < channelsOf(kind.colour); ++channel) {
+      if (storedSample(kind, x, y, channel) != storedSample(kind, 0, 0, channel)) {
+        return false;
+      }
+    }
+    return true;
+  }();
+  const int alpha = clear ? 0 : 255;
+  if (kind.colour == PNG_COLOR_TYPE_PALETTE) {
+    const int entry = static_cast<int>(storedSample(kind, x, y, 0));
+    return {entry * 16, 255 - entry * 16, entry * 5, alpha};
+  }
+  const auto level = [&](unsigned channel) {
+    const unsigned most = (1U << kind.depth) - 1U;
+    return static_cast<int>((storedSample(kind, x, y, channel) * 255U + most / 2U) / most);
+  };
+  switch (kind.colour) {
+  case PNG_COLOR_TYPE_RGB:
+    return {level(0), level(1), level(2), alpha};
+  case PNG_COLOR_TYPE_RGB_ALPHA:
+    return {level(0), level(1), level(2), level(3)};
+  case PNG_COLOR_TYPE_GRAY_ALPHA:
+    return {level(0), level(0), level(0), level(1)};
+  default:
+    return {level(0), level(0), level(0), alpha};
+  }
+}
+
+/// Every form a PNG comes in shows the picture it holds, whatever SDL3_image is linked.
+void everyPngKindDecodes() {
+  const auto holds = [](const PngKind &kind) {
+    const std::string what = std::to_string(kind.depth) + " bits, colour type " +
+                             std::to_string(kind.colour) + (kind.interlaced ? ", interlaced" : "") +
+                             (kind.keyed ? ", keyed" : "");
+    std::string error;
+    const Bitmap decoded = need(gpu2d::image::decode(bytes(madePng(kind)), error), what.c_str());
+    expect(decoded.width == side && decoded.height == side, what.c_str());
+    for (unsigned y = 0; y < side; ++y) {
+      for (unsigned x = 0; x < side; ++x) {
+        const std::array<int, 4> right = shown(kind, x, y);
+        for (std::size_t channel = 0; channel < right.size(); ++channel) {
+          const int got =
+              decoded.rgba[decoded.offset(static_cast<int>(x), static_cast<int>(y)) + channel];
+          expect(std::abs(got - right[channel]) <= 1, what.c_str());
+        }
+      }
+    }
+  };
+  for (const bool interlaced : {false, true}) {
+    for (const bool keyed : {false, true}) {
+      for (const unsigned depth : {1, 2, 4, 8, 16}) {
+        holds({depth, PNG_COLOR_TYPE_GRAY, interlaced, keyed});
+        if (depth <= 8) {
+          holds({depth, PNG_COLOR_TYPE_PALETTE, interlaced, keyed});
+        }
+        if (depth >= 8) {
+          holds({depth, PNG_COLOR_TYPE_RGB, interlaced, keyed});
+        }
+      }
+    }
+    for (const unsigned depth : {8, 16}) {
+      holds({depth, PNG_COLOR_TYPE_GRAY_ALPHA, interlaced, false});
+      holds({depth, PNG_COLOR_TYPE_RGB_ALPHA, interlaced, false});
+    }
+  }
+}
+
+void aCutPngIsRefused() {
+  const std::string png = madePng({8, PNG_COLOR_TYPE_RGB, false, false});
+  std::string error;
+  expect(!gpu2d::image::decode(bytes(png.substr(0, 40)), error), "a PNG cut short is refused");
+  expect(error.starts_with("cannot decode"), "and says why");
 }
 
 void webpDecodes() {
@@ -130,11 +309,12 @@ void resizes() {
 }
 
 void swatchNamesTheColours() {
-  const auto two = gpu2d::image::swatchOf(Bitmap{.width = side, .height = side, .rgba = picture()});
-  expect(two.has_value(), "a coloured picture has a swatch");
-  const bool redFirst = two->first.r > 200;
-  const gpu2d::Colour red = redFirst ? two->first : two->second;
-  const gpu2d::Colour blue = redFirst ? two->second : two->first;
+  const gpu2d::image::Swatch two =
+      need(gpu2d::image::swatchOf(Bitmap{.width = side, .height = side, .rgba = picture()}),
+           "a coloured picture has a swatch");
+  const bool redFirst = two.first.r > 200;
+  const gpu2d::Colour red = redFirst ? two.first : two.second;
+  const gpu2d::Colour blue = redFirst ? two.second : two.first;
   expect(red.r > 200 && red.b < 50 && blue.b > 200 && blue.r < 50,
          "its two colours are the picture's two");
 
@@ -159,6 +339,8 @@ void swatchNamesTheColours() {
 int main() {
   const gpu2d::test::ScratchDir scratch{GPU2D_TEST_SCRATCH, "image"};
   pngRoundTrip();
+  everyPngKindDecodes();
+  aCutPngIsRefused();
   webpDecodes();
   jpegDecodesFromFile(scratch.path());
   refusesGarbage(scratch.path());

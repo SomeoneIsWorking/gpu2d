@@ -5,8 +5,11 @@
 #include <string>
 
 #include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3_image/SDL_image.h>
+
+#include "png_decoder.hpp"
 
 namespace gpu2d::image {
 namespace {
@@ -18,14 +21,24 @@ struct SurfaceFree {
 };
 using Surface = std::unique_ptr<SDL_Surface, SurfaceFree>;
 
-/// Takes ownership of `stream`; `what` names the source in a failure.
-std::optional<Bitmap> decodeStream(SDL_IOStream *stream, const std::string &what,
-                                   std::string &error) {
-  if (stream == nullptr) {
-    error = "cannot open " + what + ": " + SDL_GetError();
-    return std::nullopt;
+struct LoadedFree {
+  void operator()(void *bytes) const noexcept {
+    SDL_free(bytes);
   }
-  const Surface loaded{IMG_Load_IO(stream, true)};
+};
+
+/// `what` names the source in a failure.
+std::optional<Bitmap> decodeBytes(std::span<const std::byte> bytes, const std::string &what,
+                                  std::string &error) {
+  if (isPng(bytes)) {
+    std::string reason;
+    std::optional<Bitmap> picture = decodePng(bytes, reason);
+    if (!picture) {
+      error = "cannot decode " + what + ": " + reason;
+    }
+    return picture;
+  }
+  const Surface loaded{IMG_Load_IO(SDL_IOFromConstMem(bytes.data(), bytes.size()), true)};
   if (loaded == nullptr) {
     error = "cannot decode " + what + ": " + SDL_GetError();
     return std::nullopt;
@@ -51,12 +64,17 @@ std::optional<Bitmap> decodeStream(SDL_IOStream *stream, const std::string &what
 
 std::optional<Bitmap> decodeFile(const std::filesystem::path &file, std::string &error) {
   const std::string name = file.string();
-  return decodeStream(SDL_IOFromFile(name.c_str(), "rb"), name, error);
+  std::size_t size = 0;
+  const std::unique_ptr<void, LoadedFree> loaded{SDL_LoadFile(name.c_str(), &size)};
+  if (loaded == nullptr) {
+    error = "cannot open " + name + ": " + SDL_GetError();
+    return std::nullopt;
+  }
+  return decodeBytes({static_cast<const std::byte *>(loaded.get()), size}, name, error);
 }
 
 std::optional<Bitmap> decode(std::span<const std::byte> bytes, std::string &error) {
-  return decodeStream(SDL_IOFromConstMem(bytes.data(), bytes.size()),
-                      std::to_string(bytes.size()) + " bytes in memory", error);
+  return decodeBytes(bytes, std::to_string(bytes.size()) + " bytes in memory", error);
 }
 
 } // namespace gpu2d::image
