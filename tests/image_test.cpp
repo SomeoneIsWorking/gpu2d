@@ -125,6 +125,7 @@ std::string madePng(const PngKind &kind) {
                PNG_COMPRESSION_TYPE_BASE, PNG_FILTER_TYPE_BASE);
   if (kind.colour == PNG_COLOR_TYPE_PALETTE) {
     std::vector<png_color> entries;
+    entries.reserve(entriesOf(kind));
     for (unsigned entry = 0; entry < entriesOf(kind); ++entry) {
       entries.push_back({static_cast<png_byte>(entry * 16), static_cast<png_byte>(255 - entry * 16),
                          static_cast<png_byte>(entry * 5)});
