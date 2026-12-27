@@ -255,6 +255,17 @@ void outlinedLabelReadsOnItsOwnGround(GpuFixture &gpu, Text &text) {
   expect(edge.a > 64 && edge.r < 64, "a dark edge stands outside it");
 }
 
+void zeroByteIsSteppedOver(GpuFixture &gpu, Text &text) {
+  const TextStyle style{.size = 20.0f};
+  const std::string_view label{"H\0I", 3};
+  expect(text.measure(label, style) >= text.measure("HI", style),
+         "the letters on both sides of a zero byte are laid out");
+  static_cast<void>(gpu.draw([&](Canvas &canvas) {
+    text.draw(canvas, label, Point{10.0f, 10.0f}, style, Colour{255, 255, 255, 255});
+  }));
+  text.retire();
+}
+
 void missingCharacterComesFromAFallback(GpuFixture &gpu, const std::filesystem::path &face,
                                         const std::filesystem::path &block) {
   // Block.ttf has one letter, a square from the baseline to 0.8 em, 1 em wide, in a taller line
@@ -318,6 +329,7 @@ int main(int argc, char **argv) {
   glyphsStandAtTheirPens(gpu, text);
   outlineGrowsTheGlyph(gpu, text);
   outlinedLabelReadsOnItsOwnGround(gpu, text);
+  zeroByteIsSteppedOver(gpu, text);
   missingCharacterComesFromAFallback(gpu, argv[1], argv[2]);
   fallbackFilesAreChosen();
   std::printf("text: all checks passed\n");

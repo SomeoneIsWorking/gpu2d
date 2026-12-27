@@ -26,6 +26,16 @@ int outlinePixels(float outline) {
   return std::max(static_cast<int>(std::lround(outline)), 0);
 }
 
+/// The character at `next`, stepped over; a zero byte is one, which SDL_StepUTF8 stays on.
+char32_t stepCharacter(const char *&next, std::size_t &left) {
+  if (*next == '\0') {
+    ++next;
+    --left;
+    return U'\0';
+  }
+  return static_cast<char32_t>(SDL_StepUTF8(&next, &left));
+}
+
 /// Whether `codepoint` belongs with the character before it: a combining mark, a joiner or a
 /// variation selector.
 bool continuesCharacter(char32_t codepoint) {
@@ -250,7 +260,7 @@ Text::Layout Text::shape(std::string_view text, const TextStyle &style) {
   std::size_t face = 0;
   while (left > 0) {
     const std::size_t at = text.size() - left;
-    const auto codepoint = static_cast<char32_t>(SDL_StepUTF8(&next, &left));
+    const char32_t codepoint = stepCharacter(next, left);
     if (at > 0 && continuesCharacter(codepoint)) {
       continue;
     }
