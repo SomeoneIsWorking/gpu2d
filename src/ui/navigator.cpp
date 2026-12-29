@@ -609,9 +609,14 @@ void Navigator::paintEntry(Canvas &canvas, const Entry &entry, bool top) {
   const float presence = std::clamp(entry.presence.value(now_), 0.0f, 1.0f);
   const bool overlay = entry.screen->overlay();
   const ViewState &state = entry.screen->view();
+  Insets edges = safe_;
+  if (!overlay && entry.screen->clearsKeyboard()) {
+    // Its ground goes on under the keyboard.
+    edges.bottom = std::max(edges.bottom, covered_);
+  }
   Painter painter{
       canvas,    theme_, text_, prompts_,  state.focused, state.hovered, now_, easeOut(presence),
-      viewport_, touch_, false, viewport_, safe_};
+      viewport_, touch_, false, viewport_, edges};
   if (overlay) {
     entry.screen->paintBackdrop(painter, viewport_);
   }
