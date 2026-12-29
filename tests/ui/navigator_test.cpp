@@ -477,6 +477,32 @@ void overlaysStandAboveACoveredStrip() {
          "the page under it keeps the whole viewport");
 }
 
+/// A page written on at its bottom.
+class Writing final : public ui::Screen {
+public:
+  Writing() : Screen{"writing", "Writing"} {
+  }
+  [[nodiscard]] std::unique_ptr<ui::Widget> build(const ui::Theme & /*theme*/) override {
+    auto root = std::make_unique<ui::Column>();
+    root->add<ui::Spacer>();
+    root->add<ui::Button>("line", "Line", [] {
+    });
+    return root;
+  }
+  [[nodiscard]] bool clearsKeyboard() const override {
+    return true;
+  }
+};
+
+void aPageWrittenOnAtItsBottomStandsAboveTheKeyboard() {
+  test::Rig rig;
+  rig.navigator.push(std::make_unique<Writing>());
+  rig.navigator.layout(rig.viewport, 300.0f);
+  const ui::Widget *line = rig.navigator.find("line");
+  expect(line != nullptr && line->frame().y + line->frame().height <= 500.0f,
+         "its bottom line shows above the keyboard");
+}
+
 void focusAskedWhileHandlingInputWaits() {
   test::Rig rig;
   auto owned = std::make_unique<Pages>();
@@ -803,6 +829,7 @@ int main() {
   downPastAScrolledListsEndScrollsBeforeItGoesRound();
   anOverlayNamesItsPromptsOnTheBarBelow();
   overlaysStandAboveACoveredStrip();
+  aPageWrittenOnAtItsBottomStandsAboveTheKeyboard();
   focusAskedWhileHandlingInputWaits();
   theRootStaysUnderEveryScreen();
   chromeTakesThePointerFirst();

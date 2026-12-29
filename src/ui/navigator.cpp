@@ -434,7 +434,7 @@ std::optional<std::uint64_t> Navigator::builtFrom(const Screen &screen, const Re
 void Navigator::build(Entry &entry) {
   ViewState &view = entry.screen->view();
   Rect room = safeArea();
-  if (entry.screen->overlay()) {
+  if (entry.screen->clearsKeyboard()) {
     room.height = std::max(std::min(room.height, viewport_.bottom() - covered_ - room.y), 0.0f);
   }
   const bool top = !stack_.empty() && &entry == &stack_.back();

@@ -78,6 +78,11 @@ public:
   [[nodiscard]] virtual bool overlay() const {
     return false;
   }
+  /// Whether its tree lays out above what a docked keyboard covers: a dialog, or a page that is
+  /// written on at its bottom.
+  [[nodiscard]] virtual bool clearsKeyboard() const {
+    return overlay();
+  }
   /// Drawn over the screens below and under the tree: an overlay's scrim.
   virtual void paintBackdrop(Painter &painter, const Rect &viewport) const;
   /// Adds what `paintBackdrop` draws beyond the screen's presence; nothing by default.
