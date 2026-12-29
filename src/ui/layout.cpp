@@ -503,9 +503,17 @@ void ScrollView::arrange(LayoutContext &context, const Rect &frame) {
     width = std::max(0.0f, width - context.theme.px(scrollBarDp) * scrollBarGutter);
     height = heightOf(context, content, width);
   }
+  const bool atEnd =
+      followsEnd_ && (scroll.viewport <= 0.0f || scroll.offset.target() >= scroll.limit - 1.0f);
+  const bool resized = frame.height != scroll.viewport;
   scroll.shrank = frame.height < scroll.viewport;
   scroll.viewport = frame.height;
   scroll.limit = std::max(0.0f, height - frame.height);
+  if (atEnd && resized) {
+    scroll.offset.snap(scroll.limit);
+  } else if (atEnd) {
+    scroll.offset.aim(scroll.limit);
+  }
   scroll.offset.aim(std::clamp(scroll.offset.target(), 0.0f, scroll.limit));
   const float offset = std::clamp(
       scroll.offset.step(Timing{context.now, context.theme.motion.scroll}), 0.0f, scroll.limit);

@@ -216,6 +216,12 @@ public:
     children_.clear();
     return adopt(std::move(child));
   }
+  /// Opens at its content's end and stays there as the content grows or the view changes its
+  /// height, until it is scrolled away from it: a log, a conversation.
+  ScrollView &followEnd() noexcept {
+    followsEnd_ = true;
+    return *this;
+  }
 
   [[nodiscard]] Size measure(LayoutContext &context, float maxWidth) override;
   void arrange(LayoutContext &context, const Rect &frame) override;
@@ -233,6 +239,7 @@ public:
   void print(PrintContext &context) const override;
 
 private:
+  bool followsEnd_{false};
   /// The offset and the furthest it scrolls, as laid out.
   float offset_{};
   float limit_{};

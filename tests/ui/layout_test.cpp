@@ -253,6 +253,25 @@ void scrollViewClampsItsOffset() {
   expect(view.clip().has_value() && view.clip()->y == 100.0f, "it clips to its frame");
 }
 
+void aConversationStaysAtItsNewest() {
+  Layout layout;
+  const auto shown = [&layout](int messages, float height) {
+    ui::ScrollView view{"scroll"};
+    view.followEnd();
+    auto &column = view.content<ui::Column>();
+    for (int i = 0; i < messages; ++i) {
+      column.add<ui::Spacer>(0.0f).fixHeight(50.0f);
+    }
+    view.arrange(layout.context, Rect{0.0f, 0.0f, 300.0f, height});
+    return layout.state.scroll("scroll").offset.target();
+  };
+  near(shown(10, 200.0f), 300.0f, "it opens at the end");
+  near(shown(11, 200.0f), 350.0f, "what comes keeps it there");
+  near(shown(11, 100.0f), 450.0f, "a keyboard under it does too");
+  layout.state.scroll("scroll").offset.snap(120.0f);
+  near(shown(12, 100.0f), 120.0f, "scrolled back, what comes leaves it be");
+}
+
 void scrollViewLeavesShadowsTheirRoom() {
   Layout layout;
   layout.theme.rows = ui::RowLook::Grouped;
@@ -387,6 +406,7 @@ int main() {
   shortStackShares();
   gridAndCentre();
   scrollViewClampsItsOffset();
+  aConversationStaysAtItsNewest();
   scrollViewLeavesShadowsTheirRoom();
   scrollViewKeepsTheRingInsideAndOffTheBar();
   scrollThumbFollowsTheOffset();
