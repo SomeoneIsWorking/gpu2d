@@ -967,6 +967,8 @@ void Navigator::settle(Context &context) {
     return;
   }
   if (focusLater_ && !context.focusTo) {
+    // It is meant for the screen that stays.
+    dropClosing();
     context.focusTo = std::move(focusLater_);
   }
   focusLater_.reset();

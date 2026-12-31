@@ -358,6 +358,7 @@ void closeFromTakesTheScreensAbove() {
   // A confirmation whose button closes the menu under it, as a menu entry that asks first does.
   rig.navigator.push(ui::confirm("Close it?", "", "Close", [&] {
     rig.navigator.closeFrom(menu);
+    rig.navigator.focus("row1");
   }));
   rig.frame();
   rig.navigator.act(Action::Right);
@@ -365,6 +366,7 @@ void closeFromTakesTheScreensAbove() {
   const std::vector<const ui::Screen *> screens = rig.navigator.screens();
   expect(screens.size() == 1 && screens[0] == &bottom,
          "closing from a screen while handling input takes it and all above, nothing below");
+  expect(rig.navigator.focused() == "row1", "a focus asked for with it goes to what stays");
   rig.navigator.push(std::make_unique<Pages>());
   rig.navigator.closeFrom(bottom);
   expect(!rig.navigator.active(), "outside input it closes at once");
